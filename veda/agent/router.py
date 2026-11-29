@@ -1,0 +1,86 @@
+"""Rule-based intent router: common commands are answered without calling the (slow, CPU-only) LLM."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Intent:
+    name: str
+    args: dict = field(default_factory=dict)
+
+
+_I = re.IGNORECASE
+# Order matters: first match wins.
+_RULES: list[tuple[str, re.Pattern]] = [
+    ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b", _I)),
+    ("confirm_again", re.compile(r"\bconfirm again\b|\byes,?\s+really\b|\bi'?m sure\b", _I)),
+    ("confirm", re.compile(r"^\W*(yes|yeah|yep|ok(ay)?|sure|go ahead|do it|confirm(ed)?|approve[d]?)\b", _I)),
+    ("cancel", re.compile(r"^\W*(no|nope|cancel|stop|don'?t|never\s?mind|abort)\b", _I)),
+    ("clean_junk", re.compile(r"\b(clean|clear|delete|remove|empty|free up)\b.*\b(junk|temp|temporary|cache|space)\b",
+                              _I)),
+    ("find_junk", re.compile(r"\bjunk\b|\b(temp|temporary) files\b|\bremovable files\b", _I)),
+    ("find_duplicates", re.compile(r"\bduplicat", _I)),
+    ("find_old_files", re.compile(r"\bold (files|stuff)\b|\bunused files\b|\bnot (used|opened|touched)\b", _I)),
+    ("largest_files", re.compile(r"\b(largest|biggest|huge|large)\b.*\bfiles?\b", _I)),
+    ("disk_health", re.compile(r"\bsmart\b|\b(disk|drive|ssd|hdd) health\b", _I)),
+    ("disk_usage", re.compile(
+        r"\beating\b.*\b(disk|space|storage|drive)\b|\b(disk|storage|drive)\b.*\b(usage|full|space)\b"
+        r"|\bwhat'?s?\b.*\b(taking|using|hogging)\b.*\b(space|disk|storage)\b|\bfree space\b|\bdisk usage\b", _I)),
+    ("temperatures", re.compile(r"\btemperatures?\b|\btemps\b|\bhow hot\b|\boverheat", _I)),
+    ("startup_apps", re.compile(r"\bstart\s?up\b|\bboot (apps|programs)\b", _I)),
+    ("kill_process", re.compile(
+        r"\b(kill|terminate|force[- ]close|end (process|task))\s+(process\s+)?(?P<target>[\w.\- ]+?)\s*[.!?]*$", _I)),
+    ("top_processes", re.compile(
+        r"\bprocess(es)?\b|\btask manager\b|\bwhat'?s?\b.*\b(using|eating|hogging)\b.*\b(memory|ram|cpu)\b"
+        r"|\b(top|heavy|heaviest) (apps|programs)\b", _I)),
+    ("system_health", re.compile(
+        r"\bhealth\b|\bstatus\b|\bhow('?s| is) (my )?(pc|computer|laptop|system)\b|\b(cpu|ram|memory|battery|uptime)\b",
+        _I)),
+    ("help", re.compile(r"^\W*(help|what can you do|commands)\W*$", _I)),
+]
+
+_PATH_RE = re.compile(r"\"([^\"]+)\"|'([A-Za-z]:\\[^']*)'|([A-Za-z]:\\[^\s\"'?,]*)", _I)
+_DRIVE_RE = re.compile(r"\b([A-Za-z]):?\s+drive\b|\bdrive\s+([A-Za-z]):?(?=\W|$)|\b([A-Za-z]):(?=\s|$|[?.!,])", _I)
+_DAYS_RE = re.compile(r"\b(\d{1,5})\s*days?\b", _I)
+
+
+def extract_path(text: str) -> str | None:
+    """Pull a folder out of the text: a quoted path, C:\\something, or 'D drive'."""
+    m = _PATH_RE.search(text)
+    if m:
+        return next(g for g in m.groups() if g)
+    m = _DRIVE_RE.search(text)
+    if m:
+        return next(g for g in m.groups() if g).upper() + ":\\"
+    return None
+
+
+def route(text: str) -> Intent | None:
+    """Return the matching intent, or None to hand the text to the LLM."""
+    text = (text or "").strip()
+    if not text:
+        return None
+    for name, pattern in _RULES:
+        m = pattern.search(text)
+        if not m:
+            continue
+        if name in ("confirm", "cancel") and len(text.split()) > 6:
+            continue  # "ok, what's eating my disk?" is a question, not an approval
+        args: dict = {}
+        if name in ("disk_usage", "largest_files", "find_duplicates", "find_old_files"):
+            path = extract_path(text)
+            if path:
+                args["path"] = path
+        if name == "find_old_files":
+            days = _DAYS_RE.search(text)
+            if days:
+                args["days"] = int(days.group(1))
+        if name == "top_processes" and re.search(r"\bcpu\b", text, _I):
+            args["sort"] = "cpu"
+        if name == "kill_process":
+            args["target"] = m.group("target").strip()
+        return Intent(name, args)
+    return None

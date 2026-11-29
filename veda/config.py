@@ -31,7 +31,30 @@ DEFAULTS: dict[str, Any] = {
     "disk": {"min_free_gb": 10, "critical_free_gb": 2},
     "hotkeys": {"push_to_talk": "ctrl+space"},
     "protected_paths": [],
+    "safety": {
+        "second_confirm_files": 500,
+        "second_confirm_gb": 5,
+        "max_files_per_apply": 20000,
+        "max_trash_file_gb": 4,
+        "proposal_ttl_min": 30,
+        "protected_processes": [],
+        "ignore_git_at": ["~"],
+    },
+    "scan": {"default_root": "~", "max_files": 300000, "top_n": 10},
+    "junk": {
+        "temp_dirs": [],            # empty = the user's %TEMP% folder
+        "extra_dirs": [],
+        "min_age_hours": 24,        # skip files touched recently (likely in use)
+        "installer_age_days": 30,
+        "downloads_dir": "~/Downloads",
+    },
+    "old_files": {"days": 365, "min_mb": 10},
+    "duplicates": {"min_mb": 1},
+    "api": {"host": "127.0.0.1", "port": 8765},
 }
+
+_SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
+             "api")
 
 
 class ConfigError(Exception):
@@ -97,7 +120,7 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     data = _read_yaml(file) if found else {}
 
     cfg = deep_merge(DEFAULTS, data)
-    for section in ("paths", "logging", "ollama", "disk", "hotkeys"):
+    for section in _SECTIONS:
         if not isinstance(cfg.get(section), dict):
             raise ConfigError(f"'{section}' in {file} must be a mapping")
     base_dir = file.parent.resolve() if found else Path.cwd().resolve()
@@ -111,6 +134,12 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
         paths[key] = expand_path(paths[key], base_dir)
     paths["db_file"] = expand_path(paths["db_file"], paths["data_dir"])
     cfg["protected_paths"] = [expand_path(p, base_dir) for p in cfg.get("protected_paths") or []]
+    junk = cfg["junk"]
+    junk["temp_dirs"] = [expand_path(p, base_dir) for p in junk.get("temp_dirs") or []]
+    junk["extra_dirs"] = [expand_path(p, base_dir) for p in junk.get("extra_dirs") or []]
+    junk["downloads_dir"] = expand_path(junk["downloads_dir"], base_dir)
+    cfg["scan"]["default_root"] = expand_path(cfg["scan"]["default_root"], base_dir)
+    cfg["safety"]["ignore_git_at"] = [expand_path(p, base_dir) for p in cfg["safety"].get("ignore_git_at") or []]
     cfg["config_file"] = file.resolve() if found else None
     cfg["config_found"] = found
     return cfg

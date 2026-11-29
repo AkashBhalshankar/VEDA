@@ -1,51 +1,61 @@
-# Spec: VEDA Phase 0 - Setup
+# Spec: VEDA Phase 1 - Core chat, files, health, safety
 
 ## Goal
-Lay the foundation for VEDA (Voice-Enabled Desktop Assistant, see `VEDA.md`): project layout, virtual env,
-`veda.yaml` config, logging, SQLite database and a `python -m veda doctor` health check that reports Ollama,
-models, free disk and microphone status.
+Chat with the PC (CLI and local web) about disk usage, junk, duplicates, old files and system health, and clean
+up safely: dry run first, approval, Recycle Bin only, and "undo that" restores. Builds on Phase 0 (config, logging,
+SQLite, doctor). Plan source: `VEDA.md` sections 6.2, 6.3, 7, 12.
 
 ## Personas
-- P1 - Owner/Developer: runs VEDA on a CPU-only Windows laptop and needs to know quickly whether the machine is ready (Ollama up, models present, disk space, mic).
+- P1 - Owner: talks/types to VEDA to understand and clean the PC and check its health; must never lose data by mistake.
 
 ## Stack
-- Python 3.12 (VEDA.md asks for 3.11; it is not installed on this machine, 3.12 is the closest available and is supported by every planned library). Code stays 3.11-compatible.
-- Runtime deps: `PyYAML` (config), `sounddevice` (mic check, optional at runtime). Ollama is reached over HTTP with the stdlib (`urllib`).
-- Dev deps: `pytest`, `pytest-cov`, `ruff`.
-- Commands: install `pip install -r requirements.txt -r requirements-dev.txt`, test `pytest -q`, check `ruff check .`, coverage `pytest --cov=veda --cov-fail-under=80`.
+- Python 3.12, FastAPI + uvicorn (bound to 127.0.0.1), LangGraph + langchain-ollama (`qwen2.5:7b`) for tool calling,
+  psutil (health, processes), Send2Trash (Recycle Bin). Tests: pytest with fakes (no real Ollama, Recycle Bin or user folders).
 
 ## Constraints
-- No hardcoded user paths; every path configurable in `veda.yaml` and overridable by env var `VEDA_CONFIG`.
-- Brief console output; full detail in a rotating log file.
-- C: drive is ~98% full: data dir defaults inside the project folder, never under the system drive by default.
-- Doctor must never crash: every check returns a status (`ok` / `warn` / `fail`) with a one-line detail.
-- Tests are deterministic: no real Ollama, mic or network; use fakes.
+- Safety layer (VEDA.md section 7) is built and tested before any destructive tool.
+- Destructive actions only via `Safety.propose_*()` then `Safety.apply()`; the LLM can only propose, never apply.
+- Recycle Bin only; refuse files larger than `safety.max_trash_file_gb`, non-fixed drives, and verify each file landed in the bin.
+- Rule-based router answers common commands without the LLM; LLM fallback is optional and degrades gracefully.
+- Replies are brief (one line + short list).
 
-## Feature: F1 - Configuration (veda.yaml)
+## Feature: F1 - Safety layer
 - Personas: P1
-- Acceptance: `load_config()` returns built-in defaults when no file exists.
-- Acceptance: values from `veda.yaml` are deep-merged over defaults; `VEDA_CONFIG` env var selects another file.
-- Acceptance: relative paths resolve against the config file's folder; `~` and `%VAR%`/`$VAR` are expanded.
-- Acceptance: invalid YAML or a non-mapping top level raises `ConfigError` with a clear message.
+- Acceptance: `propose_trash(paths)` returns a dry run (paths, sizes, count, total) and stores it in `action_log` with status `proposed`; nothing is touched.
+- Acceptance: protected paths are skipped with a reason: Windows, Program Files*, ProgramData, user profile system folders themselves, drive roots, anything inside a git repo, VEDA's own data/log dirs, `protected_paths` from veda.yaml.
+- Acceptance: `apply(id)` moves files to the Recycle Bin only, logs results and an inverse (`restore`) operation; a proposal applies once and expires after `safety.proposal_ttl_min`.
+- Acceptance: above `safety.second_confirm_files` files or `safety.second_confirm_gb` GB a second confirmation is required; above `safety.max_files_per_apply` it is refused.
+- Acceptance: `undo()` restores the last applied action's files from the Recycle Bin to their original paths.
+- Acceptance: `propose_kill(pid)` refuses system-critical processes (deny list) and VEDA itself; apply re-checks the process identity.
 
-## Feature: F2 - Logging
+## Feature: F2 - File tools
 - Personas: P1
-- Acceptance: `setup_logging(cfg)` creates the log dir, writes to a rotating `veda.log`, console shows WARNING+ only by default.
-- Acceptance: calling it twice does not duplicate handlers.
+- Acceptance: disk summary returns drive usage, the largest top-level folders and the largest files, ranked by size.
+- Acceptance: junk finder lists temp files, crash dumps and old installers in Downloads (older than configured age) with total size.
+- Acceptance: duplicate finder groups files by size, then hash; old-file finder lists files not modified for N days.
+- Acceptance: scans skip symlinks/junctions and unreadable folders without failing.
 
-## Feature: F3 - SQLite database
+## Feature: F3 - Health and system tools
 - Personas: P1
-- Acceptance: `init_db(path)` creates the file and the minimum tables from VEDA.md section 11 (settings, action_log, notes, todos, reminders, expenses, jobs, projects, health_history).
-- Acceptance: it is idempotent and records the schema version (`PRAGMA user_version`).
-- Acceptance: `get_setting`/`set_setting` round-trip values.
+- Acceptance: snapshot reports CPU, RAM, disks, battery and uptime; temperatures and SMART status when available, else "unavailable".
+- Acceptance: lists startup apps (registry Run keys and Startup folders) and top processes by memory or CPU.
+- Acceptance: "kill <name|pid>" creates an approval-gated kill proposal.
 
-## Feature: F4 - Doctor health check (`python -m veda doctor`)
+## Feature: F4 - Assistant, router and agent
 - Personas: P1
-- Acceptance: reports Ollama reachability, required models present (`qwen2.5:7b` brain, optional router), and that the brain model answers a tiny prompt (skippable with `--skip-llm`).
-- Acceptance: reports free disk space for the data dir and system drive, `warn` below `disk.min_free_gb`, `fail` below `disk.critical_free_gb`.
-- Acceptance: reports microphone status (input device found / none / unknown when `sounddevice` is missing).
-- Acceptance: reports config, logging and database status.
-- Acceptance: `--json` prints machine-readable results; exit code is 0 when no check failed, 1 otherwise.
+- Acceptance: the rule-based router maps common phrases (disk usage, clean junk, yes/no, undo, health, processes, kill, ...) to intents without the LLM.
+- Acceptance: "what's eating my disk?" returns a ranked list; "clean junk" shows a dry run; "yes, do it" applies; "undo that" restores.
+- Acceptance: unmatched text goes to a LangGraph tool-calling agent on Ollama; if Ollama is down the reply says so briefly.
+
+## Feature: F5 - Interfaces (CLI chat and local web API)
+- Personas: P1
+- Acceptance: `python -m veda chat` (REPL, or `--once "text"`) and `python -m veda serve` (FastAPI on 127.0.0.1).
+- Acceptance: API: `GET /health`, `POST /chat`, `GET /proposals/{id}`, `POST /proposals/{id}/approve`, `POST /proposals/{id}/reject`, `POST /undo`, and a minimal web chat page at `/` with approval buttons.
+
+## Screen: S1 - Web chat (persona P1, feature F5)
+- Purpose: type messages, see brief replies, approve or reject proposals, undo.
+- Elements: message list, input box, send button, approval card (count, size, paths preview, Approve / Reject), Undo button.
+- States: empty (hint text), loading (sending...), error (server unreachable message).
 
 ## Out of scope
-- Agents, tools, safety layer, API, UI, voice pipeline (Phase 1+).
+- Voice, HUD, RAG, web research (later phases); disabling startup apps and moving/renaming files (later, through the same safety layer).

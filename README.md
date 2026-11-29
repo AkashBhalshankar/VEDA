@@ -3,7 +3,8 @@
 Free, offline-first, JARVIS-style assistant for a Windows PC. The full plan is in [VEDA.md](VEDA.md);
 progress is tracked in [CHANGELOG.md](CHANGELOG.md).
 
-**Current state: Phase 0 (setup)** - config, logging, SQLite and a health check.
+**Current state: Phase 1** - chat (terminal and local web) about disk usage, junk, duplicates, old files and
+PC health; safe cleanup (dry run -> approval -> Recycle Bin -> undo).
 
 ## Requirements
 - Windows 10/11, Python 3.11+ (developed on 3.12)
@@ -27,6 +28,26 @@ Reports config, logging, database, Ollama, models, model reply, free disk (data 
 and microphone. Exit code is `0` when nothing failed, `1` otherwise. Warnings (for example the optional
 router model, or low disk space) do not fail the check.
 
+## Chat
+```powershell
+python -m veda chat                              # terminal chat (type 'help')
+python -m veda chat --once "what's eating my disk?"
+python -m veda serve                             # web chat at http://127.0.0.1:8765/
+```
+Common commands are answered by a rule-based router (instant, no LLM): "what's eating my disk?",
+"largest files in D:\\", "show junk", "clean junk", "find duplicates", "old files", "system health",
+"temperatures", "disk health", "startup apps", "top processes", "kill notepad". Anything else goes to
+`qwen2.5:7b` via a LangGraph tool-calling agent (slower on CPU, ~30-60 s).
+
+### Safety
+- Cleanup and kill commands only create a **dry run**. Nothing changes until you say "yes, do it" (or click
+  Approve). Big jobs (> 500 files or > 5 GB) need "confirm again".
+- Files go to the **Recycle Bin only**; "undo that" restores the last action from the bin.
+- Never touched: Windows, Program Files, ProgramData, profile system folders, anything inside a git repo,
+  VEDA's own data, and your `protected_paths`. System-critical processes can't be killed.
+- Every proposal, approval and undo is logged in the SQLite `action_log` table.
+- The web API answers only `localhost` and requires an `X-VEDA: 1` header on POSTs (blocks other websites).
+
 ## Configuration
 All settings live in [veda.yaml](veda.yaml): paths (data, logs, reports, db), Ollama host and models,
 disk thresholds, hotkeys and `protected_paths`. Relative paths resolve against the config file's folder;
@@ -40,11 +61,11 @@ Runtime data goes to `data/` (SQLite `veda.db`) and `logs/` (`veda.log`, rotatin
 ruff check .
 pytest -q --cov=veda --cov-fail-under=80
 ```
-Tests never touch the real Ollama, microphone or user folders; they use fakes and temp dirs.
+Tests never touch the real Ollama, microphone, Recycle Bin or user folders; they use fakes and temp dirs.
 
 ## Layout
 ```
-veda/          package: config.py, log.py, doctor.py, main.py, db/
+veda/          package: config, log, doctor, main, db/, safety/, tools/, agent/, api/
 tests/         pytest suite
 veda.yaml      configuration
 .aidlc/        AIDLC workflow kit (spec in .aidlc/context/spec.md)

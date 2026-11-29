@@ -1,0 +1,22 @@
+{
+  "phase": "Phase 1 - Core chat, files, health, safety",
+  "features": [
+    {"id": "F1", "name": "Safety layer"},
+    {"id": "F2", "name": "File tools"},
+    {"id": "F3", "name": "Health and system tools"},
+    {"id": "F4", "name": "Assistant, router and agent"},
+    {"id": "F5", "name": "Interfaces (CLI chat, web API)"}
+  ],
+  "tasks": [
+    {"id": "T1", "feature": "F1", "lane": "security", "title": "Protected paths + process deny list", "deps": [], "files": ["veda/safety/protected.py"], "status": "done"},
+    {"id": "T2", "feature": "F1", "lane": "backend", "title": "Recycle Bin trash/find/restore ($I/$R parser)", "deps": [], "files": ["veda/safety/recycle.py"], "status": "done"},
+    {"id": "T3", "feature": "F1", "lane": "backend", "personas": ["P1"], "title": "Safety propose/apply/undo with action_log", "deps": ["T1", "T2"], "files": ["veda/safety/__init__.py", "veda/safety/core.py"], "status": "done"},
+    {"id": "T4", "feature": "F2", "lane": "backend", "personas": ["P1"], "title": "File finders", "deps": ["T3"], "files": ["veda/tools/__init__.py", "veda/tools/files.py"], "status": "done"},
+    {"id": "T5", "feature": "F3", "lane": "backend", "personas": ["P1"], "title": "Health + system tools", "deps": ["T3"], "files": ["veda/tools/health.py", "veda/tools/system.py"], "status": "done"},
+    {"id": "T6", "feature": "F4", "lane": "backend", "personas": ["P1"], "title": "Tool registry + router", "deps": ["T4", "T5"], "files": ["veda/agent/__init__.py", "veda/agent/registry.py", "veda/agent/router.py"], "status": "done"},
+    {"id": "T7", "feature": "F4", "lane": "backend", "personas": ["P1"], "title": "Assistant + LangGraph agent", "deps": ["T6"], "files": ["veda/agent/assistant.py", "veda/agent/graph.py"], "status": "done"},
+    {"id": "T8", "feature": "F5", "lane": "ux", "personas": ["P1"], "screens": ["S1"], "title": "Web chat design", "deps": [], "files": ["design/S1-web-chat.md"], "status": "done"},
+    {"id": "T9", "feature": "F5", "lane": "frontend", "personas": ["P1"], "screens": ["S1"], "title": "API + web chat page", "deps": ["T7", "T8"], "files": ["veda/api/__init__.py", "veda/api/app.py", "veda/api/static/index.html"], "status": "done"},
+    {"id": "T10", "feature": "F5", "lane": "backend", "personas": ["P1"], "title": "CLI chat and serve commands; config keys", "deps": ["T7", "T9"], "files": ["veda/main.py", "veda/config.py", "veda.yaml"], "status": "done"}
+  ]
+}

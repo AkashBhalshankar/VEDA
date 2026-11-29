@@ -1,2 +1,9 @@
 PyYAML==6.0.2
 sounddevice==0.5.1
+psutil==7.2.2
+Send2Trash==2.2.0
+fastapi==0.165.0
+uvicorn==0.55.0
+langgraph==1.2.24
+langchain-core==1.8.5
+langchain-ollama==1.2.0

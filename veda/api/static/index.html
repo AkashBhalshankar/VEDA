@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VEDA</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --text:#1d232b; --muted:#6b7480; --accent:#0f9d8f; --me:#e3f4f2;
+          --line:#e2e5ea; --err:#c0392b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161b; --panel:#1a2027; --text:#e6e9ee; --muted:#8b95a1; --accent:#2cc2b1; --me:#17322f;
+            --line:#29313a; --err:#ff6b5e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, "Segoe UI", sans-serif;
+         display:flex; flex-direction:column; height:100vh; }
+  header { display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line);
+           background:var(--panel); }
+  header h1 { font-size:17px; margin:0; letter-spacing:.08em; }
+  #dot { width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  #dot.ok { background:var(--accent); } #dot.bad { background:var(--err); }
+  header .spacer { flex:1; }
+  button { font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--text);
+           border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  #log { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:min(760px, 92%); padding:9px 12px; border-radius:10px; background:var(--panel);
+         border:1px solid var(--line); white-space:pre-wrap; font-family:ui-monospace, Consolas, monospace;
+         font-size:13.5px; }
+  .me { align-self:flex-end; background:var(--me); font-family:inherit; font-size:15px; }
+  .err { color:var(--err); }
+  .hint { color:var(--muted); text-align:center; margin-top:15vh; font-family:inherit; border:none;
+          background:none; align-self:center; }
+  .card { margin-top:8px; display:flex; gap:8px; }
+  form { display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); background:var(--panel); }
+  input { flex:1; font:inherit; padding:9px 12px; border-radius:8px; border:1px solid var(--line);
+          background:var(--bg); color:var(--text); }
+</style>
+</head>
+<body>
+<header><span id="dot"></span><h1>VEDA</h1><span class="spacer"></span><button id="undo">Undo</button></header>
+<div id="log"><div class="msg hint" id="hint">Ask me about your PC.<br>Try: "what's eating my disk?",
+"clean junk", "system health", "top processes".</div></div>
+<form id="f"><input id="q" autocomplete="off" placeholder="Type a message..." autofocus>
+<button class="primary" id="send">Send</button></form>
+<script>
+let sid = null;
+const log = document.getElementById("log"), q = document.getElementById("q"), send = document.getElementById("send");
+const dot = document.getElementById("dot");
+
+function bubble(text, cls) {
+  document.getElementById("hint")?.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + (cls || "");
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST",
+    headers: { "Content-Type": "application/json", "X-VEDA": "1" },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+function offline() { dot.className = "bad"; bubble("Can't reach VEDA. Is 'python -m veda serve' running?", "err"); }
+
+function approvalCard(el, id, second) {
+  const card = document.createElement("div"); card.className = "card";
+  const ok = document.createElement("button"); ok.className = "primary";
+  ok.textContent = second ? "Confirm again" : "Approve";
+  const no = document.createElement("button"); no.textContent = "Reject";
+  ok.onclick = async () => {
+    ok.disabled = no.disabled = true;
+    try {
+      const r = await api(`/proposals/${id}/approve`, { session_id: sid, second_confirm: second });
+      sid = r.session_id; show(r, id);
+    } catch { offline(); }
+  };
+  no.onclick = async () => {
+    ok.disabled = no.disabled = true;
+    try { bubble((await api(`/proposals/${id}/reject`, {})).message); } catch { offline(); }
+  };
+  card.append(ok, no); el.appendChild(card);
+}
+
+let lastProposal = null;
+function show(r, approvedId) {
+  const el = bubble(r.text);
+  if (r.proposal && r.proposal.status === "proposed" && r.proposal.id) {
+    lastProposal = r.proposal.id;
+    approvalCard(el, r.proposal.id, false);
+  } else if (r.needs_second_confirm && (approvedId || lastProposal)) {
+    approvalCard(el, approvedId || lastProposal, true);
+  }
+}
+
+document.getElementById("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = q.value.trim(); if (!text) return;
+  bubble(text, "me"); q.value = ""; send.disabled = true;
+  const wait = bubble("thinking...");
+  try {
+    const r = await api("/chat", { message: text, session_id: sid });
+    sid = r.session_id; wait.remove(); dot.className = "ok"; show(r);
+  } catch { wait.remove(); offline(); }
+  send.disabled = false; q.focus();
+};
+
+document.getElementById("undo").onclick = async () => {
+  try { bubble((await api("/undo", {})).message); } catch { offline(); }
+};
+
+api("/health").then(() => dot.className = "ok").catch(() => dot.className = "bad");
+</script>
+</body>
+</html>

@@ -29,3 +29,31 @@ hotkeys:
   push_to_talk: ctrl+space
 
 protected_paths: []           # extra folders VEDA must never touch (Phase 1 safety layer)
+
+safety:
+  second_confirm_files: 500   # ask twice above this many files...
+  second_confirm_gb: 5        # ...or this many GB
+  max_files_per_apply: 20000  # hard cap per approval
+  max_trash_file_gb: 4        # bigger files could bypass the Recycle Bin, so they are refused
+  proposal_ttl_min: 30        # approvals expire
+  protected_processes: []     # extra process names VEDA must never kill
+  ignore_git_at: ["~"]        # a .git exactly here is not a project repo (your home folder has an empty one)
+
+scan:
+  default_root: "~"           # where "what's eating my disk" looks by default
+  max_files: 300000
+  top_n: 10
+
+junk:
+  temp_dirs: []               # empty = your %TEMP% folder
+  extra_dirs: []
+  min_age_hours: 24           # skip recently used files
+  installer_age_days: 30      # .exe/.msi in Downloads older than this
+  downloads_dir: "~/Downloads"
+
+old_files: {days: 365, min_mb: 10}
+duplicates: {min_mb: 1}
+
+api:
+  host: 127.0.0.1             # local only
+  port: 8765

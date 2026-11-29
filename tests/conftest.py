@@ -1,11 +1,18 @@
 """Shared fixtures: an isolated config in a temp dir and fakes for Ollama, disk and mic."""
 
+import itertools
 import logging
+import os
+import shutil
+import time
 import urllib.error
+from pathlib import Path
 
 import pytest
 
 from veda.config import load_config
+from veda.safety import PathGuard, RecycleBin, Safety
+from veda.safety.recycle import build_info_record
 
 
 @pytest.fixture(autouse=True)
@@ -73,6 +80,73 @@ def fake_usage(free_gb, total_gb=500):
         return (total_gb * gb, (total_gb - free_gb) * gb, free_gb * gb)
 
     return usage
+
+
+class FakeBin(RecycleBin):
+    """Recycle Bin in a temp folder that writes real-format $I/$R records, so restore code runs for real."""
+
+    def __init__(self, bin_root, fixed=True, permanent=False):
+        bin_root.mkdir(parents=True, exist_ok=True)
+        self.permanent = permanent
+        self.counter = itertools.count(1)
+        super().__init__(bin_root=bin_root, trash_fn=self._trash, fixed_drive=lambda _p: fixed)
+
+    def _trash(self, path):
+        src = Path(path)
+        if self.permanent:  # simulate a bin bypass (file deleted, no record)
+            src.unlink()
+            return
+        ident = f"{next(self.counter):06d}{src.suffix}"
+        size = src.stat().st_size
+        shutil.move(str(src), str(self.bin_root / f"$R{ident}"))
+        (self.bin_root / f"$I{ident}").write_bytes(build_info_record(str(src), size, time.time()))
+
+
+class FakeProcesses:
+    """Process table stand-in for kill tests."""
+
+    def __init__(self, procs):
+        self.procs = {p["pid"]: dict(p) for p in procs}
+        self.terminated = []
+
+    def info(self, pid):
+        return dict(self.procs[pid]) if pid in self.procs else None
+
+    def terminate(self, pid):
+        self.terminated.append(pid)
+        self.procs.pop(pid)
+
+
+@pytest.fixture
+def fake_bin(tmp_path):
+    return FakeBin(tmp_path / "bin")
+
+
+@pytest.fixture
+def home(tmp_path):
+    """Fake user profile with Downloads and a temp folder."""
+    h = tmp_path / "home"
+    for sub in ("Downloads", "Documents", "AppData/Local/Temp", "AppData/Roaming/Microsoft"):
+        (h / sub).mkdir(parents=True)
+    return h
+
+
+@pytest.fixture
+def safety(cfg, fake_bin, home):
+    guard = PathGuard(cfg, env={}, home=home)
+    return Safety(cfg, recycle=fake_bin, guard=guard,
+                  processes=FakeProcesses([{"pid": 1234, "name": "notepad.exe", "create_time": 1.0},
+                                           {"pid": 999, "name": "svchost.exe", "create_time": 1.0}]))
+
+
+def make_file(path, size=10, age_days=0):
+    """Create a file of `size` bytes, optionally back-dated."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * size)
+    if age_days:
+        old = time.time() - age_days * 86400
+        os.utime(path, (old, old))
+    return path
 
 
 @pytest.fixture
