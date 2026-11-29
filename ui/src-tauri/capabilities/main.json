@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "HUD and orb windows; IPC only for the local VEDA backend pages",
+  "windows": ["main", "orb"],
+  "remote": { "urls": ["http://127.0.0.1:8765/*"] },
+  "permissions": ["core:default"]
+}

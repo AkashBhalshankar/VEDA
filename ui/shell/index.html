@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VEDA</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #020617; color: #cbd5e1; font: 15px "Segoe UI", sans-serif; }
+  body.orb { background: transparent; }
+  .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
+  .ring { width: 110px; height: 110px; border-radius: 50%; border: 4px solid #1e293b; border-top-color: #2dd4bf;
+          animation: spin 1.4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  body.orb .wrap p, body.orb .ring { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="ring"></div><p id="msg">Starting VEDA...</p></div>
+<script>
+  // The Tauri windows start here, wait for the local backend, then load the HUD it serves.
+  const isOrb = location.hash === "#orb";
+  if (isOrb) document.body.classList.add("orb");
+  const target = "http://127.0.0.1:8765/hud/#/" + (isOrb ? "orb" : "boot");
+  let tries = 0;
+  async function check() {
+    try {
+      await fetch("http://127.0.0.1:8765/health", { mode: "no-cors", cache: "no-store" });
+      location.replace(target);
+    } catch {
+      tries += 1;
+      if (tries > 10) document.getElementById("msg").textContent = "Waiting for VEDA backend (python -m veda serve)...";
+      setTimeout(check, 1000);
+    }
+  }
+  check();
+</script>
+</body>
+</html>

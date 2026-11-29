@@ -91,6 +91,10 @@ class Player:
         except Exception:  # nothing playing / no device: stopping is best effort
             pass
 
+    def busy(self) -> bool:
+        """True while something is playing or queued."""
+        return not self._idle.is_set()
+
     def wait(self, timeout: float | None = None) -> None:
         """Block until everything queued has played."""
         self._idle.wait(timeout)

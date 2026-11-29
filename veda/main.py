@@ -25,7 +25,8 @@ def build_parser() -> argparse.ArgumentParser:
     doc.add_argument("--skip-llm", action="store_true", help="do not ask the model for a test reply (faster)")
     chat = sub.add_parser("chat", help="chat in the terminal")
     chat.add_argument("--once", metavar="TEXT", help="answer one message and exit")
-    sub.add_parser("serve", help="start the local web API and chat page")
+    serve = sub.add_parser("serve", help="start the local web API, HUD and chat page")
+    serve.add_argument("--voice", action="store_true", help="also run push-to-talk voice inside the server")
     voice = sub.add_parser("voice", help="talk to VEDA (hold the push-to-talk hotkey)")
     voice.add_argument("--file", help="run one turn from an audio file instead of the microphone")
     voice.add_argument("--no-speak", action="store_true", help="show replies without speaking them")
@@ -92,17 +93,39 @@ def run_chat(cfg: dict, once: str | None, assistant=None, read=input) -> int:
             safe_print("veda> " + assistant.handle(text, session).text)
 
 
-def run_serve(cfg: dict) -> int:
+def build_server(cfg: dict, voice: bool, assistant=None, voice_deps: dict | None = None):
+    """Create the app (and the in-server voice service when asked). Returns (app, voice_service or None)."""
+    from veda.api import create_app
+    from veda.api.hub import Hub, VoiceService
+
+    assistant = assistant or make_assistant(cfg)
+    hub = Hub()
+    service = speaker = None
+    if voice:
+        from veda.agent.assistant import Session
+        from veda.voice.pipeline import VoicePipeline
+
+        pipeline = VoicePipeline(cfg, assistant)
+        speaker = pipeline.speaker
+        service = VoiceService(hub, pipeline, Session(), cfg["hotkeys"]["push_to_talk"], **(voice_deps or {}))
+    app = create_app(assistant, hub=hub, speaker=speaker)
+    return app, service
+
+
+def run_serve(cfg: dict, voice: bool = False) -> int:
     """Start the FastAPI server on the configured local address."""
     import uvicorn
-
-    from veda.api import create_app
 
     host, port = cfg["api"]["host"], int(cfg["api"]["port"])
     if host not in ("127.0.0.1", "localhost"):
         log.warning("api.host is %s; VEDA only answers requests addressed to localhost", host)
-    safe_print(f"VEDA web chat: http://127.0.0.1:{port}/  (Ctrl+C to stop)")
-    uvicorn.run(create_app(make_assistant(cfg)), host=host, port=port, log_level="warning")
+    app, service = build_server(cfg, voice)
+    if service:
+        service.start()
+    safe_print(f"VEDA HUD: http://127.0.0.1:{port}/hud/   chat: http://127.0.0.1:{port}/  (Ctrl+C to stop)")
+    if service:
+        safe_print(f"Voice: hold {cfg['hotkeys']['push_to_talk']} and speak.")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
     return 0
 
 
@@ -124,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "chat":
         return run_chat(cfg, args.once)
     if args.command == "serve":
-        return run_serve(cfg)
+        return run_serve(cfg, voice=args.voice)
     if args.command == "voice":
         return run_voice(cfg, args.file, args.no_speak)
     return 2  # unreachable: argparse enforces a known command

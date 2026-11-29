@@ -1,5 +1,22 @@
 # AIDLC report - VEDA
 
+## Phase 3 (HUD and boot screen)
+
+| Phase | Result |
+|---|---|
+| intake | `.aidlc/context/spec.md` (F1 score/alerts/briefing, F2 live updates + voice state, F3 HUD, F4 boot/orb/tray; S1-S3; P1) |
+| plan | `.aidlc/state/phase-3-plan.json` (T1-T7, done) |
+| build | `veda/hud.py`, `veda/tools/alerts.py`, `veda/api/hub.py`, API/WebSocket, `ui/` React HUD, Electron tray app, Tauri shell |
+| unit / integration tests | Python 197+ passed (93% coverage); UI 15 passed (vitest) |
+| system test | Real PC: /ws streams metrics every ~2 s; headless Edge: rings live, alert "Clean junk" -> real dry run + approval card (rejected, nothing changed); boot screen -> greeting -> HUD; tray app: starts backend, HUD + always-on-top orb visible, close hides to tray, tray click shows, orb toggle, orb click opens HUD, foreign navigation blocked, Quit stops backend |
+| heal | greeting said "afternoon" after midnight; narrow-screen layout; HudService needed db init; Git Bash link.exe shadowing; hidden-window launch style (VBS style 0); boot/briefing effects re-running |
+| review | WebSocket origin + host checks; alert endpoint whitelist; CSP on HUD; sandboxed Electron renderers; preload bridge only for the local origin |
+| audit | covers markers: F1/F2/S1-S3 test_hud.py; F3/F4/S1-S3 hud.test.jsx; F4 electron.test.js |
+| quality_gate | see final run below |
+| deploy | git push + CI (python, ui, tauri-shell compile) |
+
+Acceptance (VEDA.md Phase 3): rings update live - PASS; an alert's button triggers a proposal - PASS; the app launches from the tray - PASS (Electron tray app; Tauri blocked by missing Windows SDK, per plan fallback).
+
 ## Phase 2 (Voice)
 
 | Phase | Result |

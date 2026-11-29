@@ -10,3 +10,25 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: ruff check .
       - run: pytest -q --cov=veda --cov-fail-under=80
+  ui:
+    runs-on: windows-latest
+    defaults:
+      run: { working-directory: ui }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: ui/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+  tauri-shell:
+    # Optional Tauri tray shell: compiled here because the dev laptop lacks the Windows SDK (Electron is used there).
+    runs-on: windows-latest
+    defaults:
+      run: { working-directory: ui/src-tauri }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: ui/src-tauri }
+      - run: cargo build

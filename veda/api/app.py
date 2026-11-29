@@ -1,23 +1,34 @@
-"""Local FastAPI backend: chat, proposals (approve / reject), undo and a minimal web chat page.
+"""Local FastAPI backend: chat, proposals, undo, HUD data (WebSocket metrics, alerts, briefing, status), speech.
 
 Bind to 127.0.0.1 only: VEDA controls this PC, so it must never listen on the network.
 """
 
 from __future__ import annotations
 
+import asyncio
+import re
 import secrets
-import threading
+import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from veda import __version__
 from veda.agent.assistant import Assistant, Reply, Session
+from veda.api.hub import Hub
+from veda.hud import HudService
 
 STATIC = Path(__file__).parent / "static"
 MAX_SESSIONS = 50
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
+CSRF_HEADER = "x-veda"
+EXTRA_ORIGINS = ("tauri://localhost", "http://tauri.localhost", "https://tauri.localhost")
+# Alert buttons may only send these commands (cleanup still produces a dry run that needs approval).
+ALERT_COMMANDS = re.compile(r"^(clean junk|top processes|top processes by cpu|what's eating my disk [A-Za-z]:)$")
 
 
 class ChatIn(BaseModel):
@@ -30,6 +41,16 @@ class ApproveIn(BaseModel):
     second_confirm: bool = False
 
 
+class AlertIn(BaseModel):
+    command: str = Field(min_length=1, max_length=100)
+    session_id: str | None = Field(default=None, max_length=64)
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+    language: str = Field(default="en", pattern="^(en|te|hi)$")
+
+
 class ReplyOut(BaseModel):
     session_id: str
     text: str
@@ -39,26 +60,32 @@ class ReplyOut(BaseModel):
     data: object = None
 
 
-LOCAL_HOSTS = ("127.0.0.1", "localhost")
-CSRF_HEADER = "x-veda"
+def _host_ok(host_header: str | None, allowed: tuple[str, ...]) -> bool:
+    host = (host_header or "").rsplit(":", 1)[0].strip("[]")
+    return host in allowed
 
 
-def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOSTS) -> FastAPI:
+def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOSTS, hud: HudService | None = None,
+               hub: Hub | None = None, speaker=None) -> FastAPI:
     """Build the app around an Assistant (tests pass one with fakes)."""
+    cfg = assistant.cfg
     app = FastAPI(title="VEDA", version=__version__)
+    hub = hub or Hub()
+    hud = hud or HudService(cfg)
+    app.state.hub, app.state.hud = hub, hud
     sessions: dict[str, Session] = {}
+    lock = hub.lock
+    speaker_box = {"speaker": speaker}
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
         # DNS rebinding guard: the Host header must name this machine.
-        host = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]")
-        if host not in allowed_hosts:
+        if not _host_ok(request.headers.get("host"), allowed_hosts):
             return JSONResponse({"detail": "forbidden host"}, status_code=403)
         # CSRF guard: other websites cannot add a custom header without a CORS preflight (which we never allow).
         if request.method != "GET" and request.headers.get(CSRF_HEADER) != "1":
             return JSONResponse({"detail": f"missing {CSRF_HEADER} header"}, status_code=403)
         return await call_next(request)
-    lock = threading.Lock()  # tools touch the db and disk; one request at a time keeps it simple and safe
 
     def session_for(sid: str | None) -> tuple[str, Session]:
         if sid and sid in sessions:
@@ -115,5 +142,84 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
     def undo() -> dict:
         with lock:
             return assistant.safety.undo().to_dict()
+
+    # ---- HUD -------------------------------------------------------------------------------------
+
+    @app.post("/alerts/action", response_model=ReplyOut)
+    def alert_action(body: AlertIn) -> ReplyOut:
+        if not ALERT_COMMANDS.match(body.command):
+            raise HTTPException(400, "not an alert action")
+        with lock:
+            sid, session = session_for(body.session_id)
+            return out(sid, assistant.handle(body.command, session))
+
+    @app.get("/metrics")
+    def metrics() -> dict:
+        return hud.metrics()
+
+    @app.get("/briefing")
+    def briefing() -> dict:
+        return hud.briefing()
+
+    @app.get("/status")
+    def status() -> dict:
+        return hud.status()
+
+    @app.get("/voice/state")
+    def voice_state() -> dict:
+        return {"state": hub.voice_state}
+
+    @app.post("/speak")
+    def speak(body: SpeakIn) -> dict:
+        if not cfg["voice"].get("speak", True):
+            return {"spoken": False, "reason": "speech is off"}
+        if speaker_box["speaker"] is None:
+            from veda.voice.audio import Player
+            from veda.voice.tts import Speaker
+
+            speaker_box["speaker"] = Speaker(cfg, Player())
+        try:
+            speaker_box["speaker"].speak(body.text, body.language)
+        except Exception as exc:  # missing voice model / no audio device
+            return {"spoken": False, "reason": str(exc)[:200]}
+        return {"spoken": True}
+
+    def origin_ok(origin: str | None) -> bool:
+        if not origin:
+            return True  # non-browser local client (no CSRF risk)
+        port = cfg["api"]["port"]
+        allowed = {f"http://{h}:{port}" for h in allowed_hosts} | set(EXTRA_ORIGINS)
+        return origin in allowed
+
+    @app.websocket("/ws")
+    async def ws(websocket: WebSocket) -> None:
+        if not _host_ok(websocket.headers.get("host"), allowed_hosts) or not origin_ok(
+                websocket.headers.get("origin")):
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        interval = float(cfg["hud"]["interval_sec"])
+        last_seq, next_metrics = hub.seq, 0.0
+        await websocket.send_json({"type": "voice_state", "state": hub.voice_state})
+        try:
+            while True:
+                now = time.monotonic()
+                if now >= next_metrics:
+                    await websocket.send_json(await run_in_threadpool(hud.metrics))
+                    next_metrics = now + interval
+                last_seq, events = hub.since(last_seq)
+                for event in events:
+                    await websocket.send_json(event)
+                await asyncio.sleep(0.2)
+        except (WebSocketDisconnect, RuntimeError):
+            return
+
+    dist = Path(cfg["hud"]["dist_dir"])
+    if (dist / "index.html").exists():
+        app.mount("/hud", StaticFiles(directory=dist, html=True), name="hud")
+    else:
+        @app.get("/hud/", response_class=HTMLResponse)
+        def hud_missing() -> str:
+            return "<p>HUD not built yet. Run <code>npm install</code> and <code>npm run build</code> in ui/.</p>"
 
     return app

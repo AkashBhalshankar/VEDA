@@ -1,5 +1,22 @@
 # Changelog
 
+## Phase 3 - HUD and boot screen (2026-11-30)
+- React + Tailwind HUD served by the backend at `/hud/`: live CPU/RAM/disk rings over WebSocket (2 s),
+  health score with reasons, proactive alerts with action buttons, briefing card, chat with approval cards,
+  Undo, voice listening chip, dark/light theme, responsive down to phone width.
+- Backend: `/ws` (metrics + voice events, local origins only), `/alerts/action` (whitelisted commands ->
+  dry-run proposal), `/briefing`, `/status` (boot checks), `/metrics`, `/speak`, health history every minute.
+- `veda serve --voice` runs push-to-talk inside the server and streams voice state and turns to the HUD.
+- Boot screen (checks, spoken greeting, fade to HUD) and floating orb (voice state, click to open HUD).
+- Tray app (Electron, `ui/electron`): tray icon + menu (Open HUD, Show / hide orb, Quit), HUD and orb windows,
+  starts the backend if needed and stops it on Quit, hides to tray on close; sandboxed renderers, navigation
+  locked to the local backend, strict CSP; `scripts/VEDA.vbs` launcher.
+- Decision (VEDA.md 5/14.10): Electron instead of Tauri because the Windows SDK (needed by Rust's MSVC target)
+  is not installed and would need ~3 GB on the nearly full C:. The Tauri shell (`ui/src-tauri`) is kept and
+  compiled in CI so it can replace Electron later.
+- Toolchains installed on D: only: Rust in `D:\AIEngineer\.toolchains` (PATH unchanged), npm cache there too.
+- Fixed: greeting said "afternoon" after midnight; HUD layout at narrow widths.
+
 ## Phase 2 - Voice (2026-11-29)
 - `python -m veda voice`: push-to-talk (Ctrl+Space), spoken replies, interrupt by key or "stop", typed fallback
   when audio is unclear; `--file` for a single clip, `--no-speak`.

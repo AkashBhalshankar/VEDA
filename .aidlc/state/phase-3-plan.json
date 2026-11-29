@@ -1,0 +1,18 @@
+{
+  "phase": "Phase 3 - HUD and boot screen",
+  "features": [
+    {"id": "F1", "name": "Health score, alerts and briefing"},
+    {"id": "F2", "name": "Live updates and voice state"},
+    {"id": "F3", "name": "HUD frontend"},
+    {"id": "F4", "name": "Boot screen, orb and tray app"}
+  ],
+  "tasks": [
+    {"id": "T1", "feature": "F1", "lane": "backend", "personas": ["P1"], "title": "Health score + alerts + briefing + status", "deps": [], "files": ["veda/tools/alerts.py", "veda/hud.py"], "status": "done"},
+    {"id": "T2", "feature": "F2", "lane": "backend", "personas": ["P1"], "title": "WebSocket metrics, event hub, voice service, /speak", "deps": ["T1"], "files": ["veda/api/app.py", "veda/api/hub.py", "veda/main.py"], "status": "done"},
+    {"id": "T3", "feature": "F3", "lane": "ux", "personas": ["P1"], "screens": ["S1", "S2", "S3"], "title": "HUD, boot and orb design", "deps": [], "files": ["design/S2-hud.md"], "status": "done"},
+    {"id": "T4", "feature": "F3", "lane": "frontend", "personas": ["P1"], "screens": ["S1"], "title": "React HUD (rings, alerts, briefing, chat)", "deps": ["T2", "T3"], "files": ["ui/src/*"], "status": "done"},
+    {"id": "T5", "feature": "F4", "lane": "frontend", "personas": ["P1"], "screens": ["S2", "S3"], "title": "Boot screen + orb views", "deps": ["T4"], "files": ["ui/src/Boot.jsx", "ui/src/Orb.jsx"], "status": "done"},
+    {"id": "T6", "feature": "F4", "lane": "devops", "personas": ["P1"], "title": "Tauri tray shell", "deps": ["T4", "T5"], "files": ["ui/src-tauri/*"], "status": "done"},
+    {"id": "T7", "feature": "F3", "lane": "devops", "title": "CI: UI tests + build", "deps": ["T4"], "files": [".github/workflows/ci.yml"], "status": "done"}
+  ]
+}

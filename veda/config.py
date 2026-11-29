@@ -51,6 +51,14 @@ DEFAULTS: dict[str, Any] = {
     "old_files": {"days": 365, "min_mb": 10},
     "duplicates": {"min_mb": 1},
     "api": {"host": "127.0.0.1", "port": 8765},
+    "alerts": {"disk_percent": 85, "ram_percent": 85, "cpu_percent": 90, "temp_c": 85, "battery_percent": 15},
+    "hud": {
+        "interval_sec": 2,
+        "temp_interval_sec": 60,
+        "history_sec": 60,
+        "dist_dir": "ui/dist",
+        "internet_check": "1.1.1.1:443",
+    },
     "voice": {
         "models_dir": "models",
         "languages": ["en", "te", "hi"],
@@ -78,7 +86,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api", "voice")
+             "api", "voice", "alerts", "hud")
 
 
 class ConfigError(Exception):
@@ -166,6 +174,7 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     cfg["safety"]["ignore_git_at"] = [expand_path(p, base_dir) for p in cfg["safety"].get("ignore_git_at") or []]
     voice = cfg["voice"]
     voice["models_dir"] = expand_path(voice["models_dir"], base_dir)
+    cfg["hud"]["dist_dir"] = expand_path(cfg["hud"]["dist_dir"], base_dir)
     cfg["config_file"] = file.resolve() if found else None
     cfg["config_found"] = found
     return cfg

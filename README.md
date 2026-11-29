@@ -3,8 +3,9 @@
 Free, offline-first, JARVIS-style assistant for a Windows PC. The full plan is in [VEDA.md](VEDA.md);
 progress is tracked in [CHANGELOG.md](CHANGELOG.md).
 
-**Current state: Phase 2** - talk or type to VEDA (English, Telugu, Hindi) about disk usage, junk, duplicates,
-old files and PC health; safe cleanup (dry run -> approval -> Recycle Bin -> undo). Everything runs offline.
+**Current state: Phase 3** - a HUD with live CPU/RAM/disk rings, health score, alerts and briefing, a floating
+orb and a tray app; talk or type to VEDA (English, Telugu, Hindi) about disk usage, junk, duplicates, old files
+and PC health; safe cleanup (dry run -> approval -> Recycle Bin -> undo). Everything runs offline.
 
 ## Requirements
 - Windows 10/11, Python 3.11+ (developed on 3.12)
@@ -48,6 +49,24 @@ Common commands are answered by a rule-based router (instant, no LLM): "what's e
 - Every proposal, approval and undo is logged in the SQLite `action_log` table.
 - The web API answers only `localhost` and requires an `X-VEDA: 1` header on POSTs (blocks other websites).
 
+## HUD and tray app
+```powershell
+cd ui; npm install; npm run build; cd ..     # once (and after UI changes)
+scripts\VEDA.vbs                             # tray app: starts the backend, HUD window, floating orb
+python -m veda serve --voice                 # or just the backend: HUD at http://127.0.0.1:8765/hud/
+```
+- HUD: live rings (CPU teal, RAM amber, disk coral) every 2 s over WebSocket, health score 0-100 with reasons,
+  alerts with action buttons (e.g. "Clean junk" -> dry run -> Approve), briefing card, chat with approval cards
+  and Undo, listening chip, dark/light theme.
+- Boot screen runs quick checks (backend, Ollama, mic, disk, internet, voice), speaks the greeting and fades in.
+- Orb: small always-on-top circle in the bottom-right corner showing the voice state; click it to open the HUD.
+- Tray icon: left-click opens the HUD; menu has Open HUD, Show / hide orb, Quit (also stops the backend it
+  started). Closing the HUD keeps VEDA in the tray. To launch with Windows, put a shortcut to
+  `scripts\VEDA.vbs` in `shell:startup`. `VEDA_HOME` / `VEDA_PYTHON` override the project folder / Python.
+- The tray app is Electron (`ui/electron`), the plan's fallback: Tauri needs the Windows SDK, which this laptop
+  lacks (installing it puts ~3 GB on C:). The Tauri shell (`ui/src-tauri`) is kept and compiled in CI; to use
+  it, install the Windows SDK and run `cd ui; npx tauri build --no-bundle` from PowerShell.
+
 ## Voice
 ```powershell
 python scripts\setup_voice_models.py          # once: Whisper base/small + Piper voices (~0.8 GB)
@@ -77,12 +96,15 @@ Runtime data goes to `data/` (SQLite `veda.db`) and `logs/` (`veda.log`, rotatin
 ```powershell
 ruff check .
 pytest -q --cov=veda --cov-fail-under=80
+cd ui; npm test
 ```
 Tests never touch the real Ollama, microphone, Recycle Bin or user folders; they use fakes and temp dirs.
 
 ## Layout
 ```
-veda/          package: config, log, doctor, main, db/, safety/, tools/, agent/, api/
+veda/          package: config, log, doctor, main, hud, db/, safety/, tools/, agent/, api/, voice/
+ui/            React + Tailwind HUD (src/), Tauri tray shell (src-tauri/)
+scripts/       voice model setup
 tests/         pytest suite
 veda.yaml      configuration
 .aidlc/        AIDLC workflow kit (spec in .aidlc/context/spec.md)

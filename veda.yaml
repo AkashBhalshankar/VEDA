@@ -79,3 +79,17 @@ voice:
     en: piper/en_US-lessac-medium.onnx
     hi: piper/hi_IN-pratham-medium.onnx
     te: piper/te_IN-maya-medium.onnx
+
+alerts:                       # proactive alerts on the HUD
+  disk_percent: 85
+  ram_percent: 85
+  cpu_percent: 90
+  temp_c: 85
+  battery_percent: 15         # only when unplugged
+
+hud:
+  interval_sec: 2             # live ring updates
+  temp_interval_sec: 60       # temperatures are slow to read on Windows
+  history_sec: 60             # health_history row every minute
+  dist_dir: ui/dist           # built React HUD, served at /hud/
+  internet_check: "1.1.1.1:443"   # boot check: TCP connect only, no data sent

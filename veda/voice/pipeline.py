@@ -5,6 +5,7 @@ The assistant and safety layer are the same as for typed chat, so "yes, do it" a
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import time
@@ -170,21 +171,47 @@ def format_turn(turn: VoiceTurn) -> str:
 
 def run_loop(pipeline: VoicePipeline, session: Session, recorder: Recorder, is_pressed: Callable[[str], bool],
              hotkey: str, show: Callable[[str], None], read_typed: Callable[[str], str],
-             should_stop: Callable[[], bool] = lambda: False, sleep: Callable[[float], None] = time.sleep) -> None:
-    """Push-to-talk loop: hold the hotkey to talk; pressing it while VEDA speaks interrupts the speech."""
+             should_stop: Callable[[], bool] = lambda: False, sleep: Callable[[float], None] = time.sleep,
+             on_state: Callable[[str], None] = lambda state: None,
+             on_turn: Callable[[VoiceTurn], None] = lambda turn: None, lock: Any = None) -> None:
+    """Push-to-talk loop: hold the hotkey to talk; pressing it while VEDA speaks interrupts the speech.
+
+    `on_state` gets idle / listening / thinking / speaking (for the HUD); `lock` serializes access to the assistant
+    when the loop runs inside the web server.
+    """
     max_sec = float(pipeline.opts.get("max_record_sec", 15))
+    guard = lock or contextlib.nullcontext()
+    state = "idle"
+
+    def set_state(new: str) -> None:
+        nonlocal state
+        if new != state:
+            state = new
+            on_state(new)
+
     show(f"Hold {hotkey} and speak. Say 'stop' to interrupt, Ctrl+C to quit.")
+    on_state(state)
     while not should_stop():
         if not is_pressed(hotkey):
+            if state == "speaking" and not getattr(pipeline.player, "busy", lambda: False)():
+                set_state("idle")
             pipeline.release_idle()
             sleep(0.03)
             continue
         pipeline.player.stop()
+        set_state("listening")
         show("listening...")
         audio = recorder.record(lambda: is_pressed(hotkey), max_sec)
-        turn = pipeline.process(audio, session)
+        set_state("thinking")
+        with guard:
+            turn = pipeline.process(audio, session)
         show(format_turn(turn))
+        on_turn(turn)
         if turn.unclear:
             typed = read_typed("type instead (Enter to skip)> ").strip()
             if typed:
-                show(format_turn(pipeline.respond_typed(typed, session)))
+                with guard:
+                    turn = pipeline.respond_typed(typed, session)
+                show(format_turn(turn))
+                on_turn(turn)
+        set_state("speaking" if pipeline.opts.get("speak", True) and turn.spoken else "idle")
