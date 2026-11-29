@@ -57,3 +57,25 @@ duplicates: {min_mb: 1}
 api:
   host: 127.0.0.1             # local only
   port: 8765
+
+voice:
+  models_dir: models          # all speech models (gitignored); relative paths below are inside it
+  languages: [en, te, hi]
+  language: auto              # auto = detect each time; set te (or en, hi) to skip detection, ~0.75 s faster
+  max_record_sec: 15          # push-to-talk limit
+  idle_unload_sec: 300        # free RAM when voice is idle
+  denoise: true               # light spectral gating (numpy)
+  speak: true
+  max_spoken_chars: 100       # longer replies: first part spoken, rest on screen
+  stt:
+    model: whisper/base                       # language detection + English (~1.8 s)
+    models: {te: whisper/telugu-small-ct2, hi: whisper/small}
+    compute_type: int8
+    cpu_threads: 0
+    min_avg_logprob: -1.0
+    max_no_speech_prob: 0.6
+  translate_model: nllb-200-distilled-600M-ct2
+  voices:
+    en: piper/en_US-lessac-medium.onnx
+    hi: piper/hi_IN-pratham-medium.onnx
+    te: piper/te_IN-maya-medium.onnx

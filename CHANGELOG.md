@@ -1,5 +1,19 @@
 # Changelog
 
+## Phase 2 - Voice (2026-11-29)
+- `python -m veda voice`: push-to-talk (Ctrl+Space), spoken replies, interrupt by key or "stop", typed fallback
+  when audio is unclear; `--file` for a single clip, `--no-speak`.
+- English, Telugu and Hindi: faster-whisper `base` detects the language and transcribes English; Telugu uses a
+  Telugu-tuned Whisper small (converted to CTranslate2 int8), Hindi uses Whisper small; NLLB-600M translates
+  to and from English; Piper voices speak all three languages offline.
+- Replies are streamed clause by clause so speech starts while the rest is translated/synthesized.
+- Lazy model loading with idle unload; `doctor` reports voice models; `scripts/` to download/convert models.
+- Router: accepts "disc" and more "how ... my computer" phrasings (found with real Whisper output).
+- Decisions (VEDA.md 14.10): numpy spectral-gating denoise instead of DeepFilterNet (needs PyTorch ~1 GB);
+  Piper Telugu voice instead of MMS/edge-tts (offline); push-to-talk instead of a wake word for now;
+  Whisper large-v3/turbo rejected (~25 s per utterance on this CPU).
+- Reused existing local models (NLLB, converter environment) instead of re-downloading.
+
 ## Phase 1 - Core chat, files, health, safety (2026-11-29)
 - Safety layer: propose -> approve -> apply -> undo, Recycle Bin only (Send2Trash), action log in SQLite,
   protected paths, git-repo protection, second confirmation above 500 files / 5 GB, hard cap per apply,

@@ -27,8 +27,9 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("largest_files", re.compile(r"\b(largest|biggest|huge|large)\b.*\bfiles?\b", _I)),
     ("disk_health", re.compile(r"\bsmart\b|\b(disk|drive|ssd|hdd) health\b", _I)),
     ("disk_usage", re.compile(
-        r"\beating\b.*\b(disk|space|storage|drive)\b|\b(disk|storage|drive)\b.*\b(usage|full|space)\b"
-        r"|\bwhat'?s?\b.*\b(taking|using|hogging)\b.*\b(space|disk|storage)\b|\bfree space\b|\bdisk usage\b", _I)),
+        r"\beating\b.*\b(disk|disc|space|storage|drive)\b|\b(disk|disc|storage|drive)\b.*\b(usage|full|space)\b"
+        r"|\bwhat'?s?\b.*\b(taking|using|hogging)\b.*\b(space|disk|disc|storage)\b|\bfree space\b"
+        r"|\b(disk|disc) usage\b", _I)),
     ("temperatures", re.compile(r"\btemperatures?\b|\btemps\b|\bhow hot\b|\boverheat", _I)),
     ("startup_apps", re.compile(r"\bstart\s?up\b|\bboot (apps|programs)\b", _I)),
     ("kill_process", re.compile(
@@ -37,7 +38,8 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"\bprocess(es)?\b|\btask manager\b|\bwhat'?s?\b.*\b(using|eating|hogging)\b.*\b(memory|ram|cpu)\b"
         r"|\b(top|heavy|heaviest) (apps|programs)\b", _I)),
     ("system_health", re.compile(
-        r"\bhealth\b|\bstatus\b|\bhow('?s| is) (my )?(pc|computer|laptop|system)\b|\b(cpu|ram|memory|battery|uptime)\b",
+        r"\bhealth\b|\bstatus\b|\bhow\b.*\b(pc|computer|laptop|system|machine)\b"
+        r"|\b(cpu|ram|memory|battery|uptime)\b",
         _I)),
     ("help", re.compile(r"^\W*(help|what can you do|commands)\W*$", _I)),
 ]

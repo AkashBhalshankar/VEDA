@@ -35,7 +35,7 @@ def run_powershell(script: str, timeout: float = 20.0, run: RunFn = run_cmd) -> 
     return run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], timeout)
 
 
-def snapshot(ps: Any = psutil, cpu_interval: float = 0.5) -> dict:
+def snapshot(ps: Any = psutil, cpu_interval: float = 0.2) -> dict:
     """CPU, RAM, fixed disks, battery and uptime."""
     mem = ps.virtual_memory()
     disks = []

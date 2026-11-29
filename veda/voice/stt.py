@@ -1,0 +1,102 @@
+"""Speech to text with faster-whisper: a small base model detects the language (and handles English); Telugu
+and Hindi go to their own models because stock small/base Whisper write them in the wrong script."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from veda.voice.lazy import Lazy
+
+log = logging.getLogger("veda.voice")
+
+
+@dataclass
+class Transcript:
+    text: str
+    language: str
+    language_prob: float
+    avg_logprob: float
+    no_speech_prob: float
+    model: str
+    confident: bool
+    seconds: float = 0.0
+
+
+def model_path(models_dir: Path, name: str) -> str:
+    """A path inside models_dir if it exists there, else the name as given (a Whisper size or absolute path)."""
+    candidate = Path(models_dir) / name
+    return str(candidate) if candidate.exists() else name
+
+
+def whisper_factory(models_dir: Path, compute_type: str, cpu_threads: int) -> Callable[[str], Any]:
+    def load(path: str) -> Any:
+        from faster_whisper import WhisperModel
+
+        # download_root keeps any download (when a size name is configured) on the models drive, not C:
+        return WhisperModel(path, device="cpu", compute_type=compute_type, cpu_threads=cpu_threads,
+                            download_root=str(Path(models_dir) / "whisper"))
+
+    return load
+
+
+def pick_language(info: Any, allowed: list[str]) -> tuple[str, float]:
+    """Best language among the allowed ones (Whisper may say 'ta' for Telugu or 'ur' for Hindi)."""
+    probs = dict(info.all_language_probs or [(info.language, info.language_probability)])
+    best = max(allowed, key=lambda lang: probs.get(lang, 0.0))
+    return best, float(probs.get(best, 0.0))
+
+
+class SpeechToText:
+    def __init__(self, cfg: dict, factory: Callable[[str], Any] | None = None,
+                 clock: Callable[[], float] = time.monotonic):
+        voice = cfg["voice"]
+        self.opts, self.languages, self.clock = voice["stt"], list(voice["languages"]), clock
+        forced = str(voice.get("language") or "auto").lower()
+        self.forced = forced if forced in self.languages else None
+        models_dir = Path(voice["models_dir"])
+        load = factory or whisper_factory(models_dir, self.opts["compute_type"], int(self.opts["cpu_threads"]))
+        base = model_path(models_dir, self.opts["model"])
+        self.base = Lazy(f"whisper {self.opts['model']}", lambda: load(base), clock)
+        self.by_lang = {}
+        for lang, name in (self.opts.get("models") or {}).items():
+            path = model_path(models_dir, name)
+            self.by_lang[lang] = Lazy(f"whisper {name}", lambda p=path: load(p), clock)
+
+    def transcribe(self, audio: np.ndarray) -> Transcript:
+        """Detect the language, transcribe with the right model and judge confidence."""
+        start = self.clock()
+        kwargs = {"beam_size": 1, "without_timestamps": True, "condition_on_previous_text": False}
+        used = self.opts["model"]
+        if self.forced:  # language fixed in config: skip detection
+            lang, prob = self.forced, 1.0
+            model = self.by_lang.get(lang, self.base)
+            segments, _ = model.get().transcribe(audio, language=lang, **kwargs)
+            used = self.opts["models"][lang] if lang in self.by_lang else used
+        else:
+            segments, info = self.base.get().transcribe(audio, **kwargs)  # segments decode lazily
+            lang, prob = pick_language(info, self.languages)
+            if lang in self.by_lang:
+                segments, _ = self.by_lang[lang].get().transcribe(audio, language=lang, **kwargs)
+                used = self.opts["models"][lang]
+            elif lang != info.language:
+                segments, _ = self.base.get().transcribe(audio, language=lang, **kwargs)
+        segs = list(segments)
+        text = " ".join(s.text.strip() for s in segs).strip()
+        avg = float(np.mean([s.avg_logprob for s in segs])) if segs else -10.0
+        no_speech = float(max((s.no_speech_prob for s in segs), default=1.0))
+        confident = (bool(text) and avg >= float(self.opts["min_avg_logprob"])
+                     and no_speech <= float(self.opts["max_no_speech_prob"]))
+        result = Transcript(text, lang, prob, avg, no_speech, used, confident, self.clock() - start)
+        log.info("stt %s (%.2f) via %s in %.1fs, logprob %.2f: %s", lang, prob, used, result.seconds, avg, text)
+        return result
+
+    def release_idle(self, idle_sec: float) -> None:
+        for lazy in [self.base, *self.by_lang.values()]:
+            lazy.release_if_idle(idle_sec)

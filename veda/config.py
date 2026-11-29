@@ -51,10 +51,34 @@ DEFAULTS: dict[str, Any] = {
     "old_files": {"days": 365, "min_mb": 10},
     "duplicates": {"min_mb": 1},
     "api": {"host": "127.0.0.1", "port": 8765},
+    "voice": {
+        "models_dir": "models",
+        "languages": ["en", "te", "hi"],
+        "language": "auto",                     # auto = detect; en|te|hi = skip detection (~0.75 s faster)
+        "max_record_sec": 15,
+        "idle_unload_sec": 300,
+        "denoise": True,
+        "speak": True,
+        "max_spoken_chars": 100,
+        "stt": {
+            "model": "whisper/base",            # detects language + transcribes English
+            "models": {"te": "whisper/telugu-small-ct2", "hi": "whisper/small"},
+            "compute_type": "int8",
+            "cpu_threads": 0,                   # 0 = all cores
+            "min_avg_logprob": -1.0,            # below this the transcript is "unclear"
+            "max_no_speech_prob": 0.6,
+        },
+        "translate_model": "nllb-200-distilled-600M-ct2",
+        "voices": {
+            "en": "piper/en_US-lessac-medium.onnx",
+            "hi": "piper/hi_IN-pratham-medium.onnx",
+            "te": "piper/te_IN-maya-medium.onnx",
+        },
+    },
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api")
+             "api", "voice")
 
 
 class ConfigError(Exception):
@@ -140,6 +164,8 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     junk["downloads_dir"] = expand_path(junk["downloads_dir"], base_dir)
     cfg["scan"]["default_root"] = expand_path(cfg["scan"]["default_root"], base_dir)
     cfg["safety"]["ignore_git_at"] = [expand_path(p, base_dir) for p in cfg["safety"].get("ignore_git_at") or []]
+    voice = cfg["voice"]
+    voice["models_dir"] = expand_path(voice["models_dir"], base_dir)
     cfg["config_file"] = file.resolve() if found else None
     cfg["config_found"] = found
     return cfg

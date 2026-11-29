@@ -1,0 +1,17 @@
+{
+  "phase": "Phase 2 - Voice",
+  "features": [
+    {"id": "F1", "name": "Audio in/out and denoise"},
+    {"id": "F2", "name": "Speech to text with language routing"},
+    {"id": "F3", "name": "Translation and speech output"},
+    {"id": "F4", "name": "Voice pipeline and CLI"}
+  ],
+  "tasks": [
+    {"id": "T1", "feature": "F1", "lane": "devops", "title": "Config keys, deps, model layout", "deps": [], "files": ["veda/config.py", "veda.yaml", "requirements.txt", "pyproject.toml"], "status": "done"},
+    {"id": "T2", "feature": "F1", "lane": "backend", "personas": ["P1"], "title": "Recorder, player, denoise, VAD", "deps": ["T1"], "files": ["veda/voice/audio.py", "veda/voice/denoise.py", "veda/voice/vad.py"], "status": "done"},
+    {"id": "T3", "feature": "F2", "lane": "backend", "personas": ["P1"], "title": "Lazy model holder + STT with language routing", "deps": ["T1"], "files": ["veda/voice/lazy.py", "veda/voice/stt.py"], "status": "done"},
+    {"id": "T4", "feature": "F3", "lane": "backend", "personas": ["P1"], "title": "NLLB translator + Piper TTS", "deps": ["T3"], "files": ["veda/voice/translate.py", "veda/voice/tts.py"], "status": "done"},
+    {"id": "T5", "feature": "F4", "lane": "backend", "personas": ["P1"], "title": "Voice pipeline + push-to-talk loop", "deps": ["T2", "T3", "T4"], "files": ["veda/voice/__init__.py", "veda/voice/pipeline.py"], "status": "done"},
+    {"id": "T6", "feature": "F4", "lane": "backend", "personas": ["P1"], "title": "CLI voice command, doctor voice check, router 'disc'", "deps": ["T5"], "files": ["veda/main.py", "veda/doctor.py", "veda/agent/router.py"], "status": "done"}
+  ]
+}

@@ -26,7 +26,41 @@ def build_parser() -> argparse.ArgumentParser:
     chat = sub.add_parser("chat", help="chat in the terminal")
     chat.add_argument("--once", metavar="TEXT", help="answer one message and exit")
     sub.add_parser("serve", help="start the local web API and chat page")
+    voice = sub.add_parser("voice", help="talk to VEDA (hold the push-to-talk hotkey)")
+    voice.add_argument("--file", help="run one turn from an audio file instead of the microphone")
+    voice.add_argument("--no-speak", action="store_true", help="show replies without speaking them")
     return parser
+
+
+def run_voice(cfg: dict, file: str | None, no_speak: bool, pipeline=None, loop_deps: dict | None = None) -> int:
+    """Voice mode: one turn from a file, or the push-to-talk loop."""
+    from veda.agent.assistant import Session
+    from veda.voice.pipeline import VoicePipeline, format_turn, run_loop
+
+    if no_speak:
+        cfg["voice"]["speak"] = False
+    pipeline = pipeline or VoicePipeline(cfg, make_assistant(cfg))
+    session = Session(pending=pipeline.assistant.safety.latest_pending())
+    if file:
+        from veda.voice.audio import load_audio
+
+        safe_print(format_turn(pipeline.process(load_audio(file), session)))
+        if cfg["voice"].get("speak", True):
+            pipeline.player.wait()
+        return 0
+    deps = loop_deps or {}
+    if not deps:
+        import keyboard
+
+        from veda.voice.audio import Recorder
+
+        deps = {"recorder": Recorder(), "is_pressed": keyboard.is_pressed, "read_typed": input}
+    try:
+        run_loop(pipeline, session, deps["recorder"], deps["is_pressed"], cfg["hotkeys"]["push_to_talk"],
+                 safe_print, deps["read_typed"], **{k: v for k, v in deps.items() if k in ("should_stop", "sleep")})
+    except KeyboardInterrupt:
+        safe_print("bye")
+    return 0
 
 
 def make_assistant(cfg: dict):
@@ -91,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_chat(cfg, args.once)
     if args.command == "serve":
         return run_serve(cfg)
+    if args.command == "voice":
+        return run_voice(cfg, args.file, args.no_speak)
     return 2  # unreachable: argparse enforces a known command
 
 

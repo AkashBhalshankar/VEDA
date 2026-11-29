@@ -3,8 +3,8 @@
 Free, offline-first, JARVIS-style assistant for a Windows PC. The full plan is in [VEDA.md](VEDA.md);
 progress is tracked in [CHANGELOG.md](CHANGELOG.md).
 
-**Current state: Phase 1** - chat (terminal and local web) about disk usage, junk, duplicates, old files and
-PC health; safe cleanup (dry run -> approval -> Recycle Bin -> undo).
+**Current state: Phase 2** - talk or type to VEDA (English, Telugu, Hindi) about disk usage, junk, duplicates,
+old files and PC health; safe cleanup (dry run -> approval -> Recycle Bin -> undo). Everything runs offline.
 
 ## Requirements
 - Windows 10/11, Python 3.11+ (developed on 3.12)
@@ -47,6 +47,23 @@ Common commands are answered by a rule-based router (instant, no LLM): "what's e
   VEDA's own data, and your `protected_paths`. System-critical processes can't be killed.
 - Every proposal, approval and undo is logged in the SQLite `action_log` table.
 - The web API answers only `localhost` and requires an `X-VEDA: 1` header on POSTs (blocks other websites).
+
+## Voice
+```powershell
+python scripts\setup_voice_models.py          # once: Whisper base/small + Piper voices (~0.8 GB)
+powershell -ExecutionPolicy Bypass -File scripts\convert_models.ps1   # once: Telugu Whisper + NLLB
+python -m veda voice                         # hold Ctrl+Space, speak, release
+python -m veda voice --file clip.wav         # one turn from an audio file
+```
+- Speak English, Telugu or Hindi; VEDA answers in the same language (Telugu/Hindi go through NLLB to English
+  and back). Approvals work by voice too: "yes, do it", "undo that".
+- Pressing the hotkey again, or saying "stop", interrupts speech. If audio is unclear VEDA says
+  "Didn't catch that, say again or type it." and offers a typed prompt (Telugu script is fine).
+- Pipeline: light numpy denoise -> Silero VAD -> faster-whisper (`base` detects the language and handles
+  English; `telugu-small-ct2` and `small` handle Telugu and Hindi) -> assistant -> Piper TTS.
+- Latency on this laptop (speech end -> first spoken word, warm): English ~2.4 s, Telugu ~6.2 s
+  (~5.4 s with `voice.language: te`, which skips language detection). Models unload after 5 idle minutes.
+- Models live in `models/` (gitignored); `python -m veda doctor` reports whether they are present.
 
 ## Configuration
 All settings live in [veda.yaml](veda.yaml): paths (data, logs, reports, db), Ollama host and models,

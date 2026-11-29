@@ -1,5 +1,23 @@
 # AIDLC report - VEDA
 
+## Phase 2 (Voice)
+
+| Phase | Result |
+|---|---|
+| intake | `.aidlc/context/spec.md` (F1 audio/denoise/VAD, F2 STT routing, F3 translation+TTS, F4 pipeline+CLI; P1) |
+| plan | `.aidlc/state/phase-2-plan.json` (T1-T6, done) |
+| build | `veda/voice/*`, `veda voice` CLI, doctor voice check, `scripts/` model setup |
+| unit / integration tests | 178 passed (incl. 3 real-model tests, skipped in CI), coverage 93% |
+| system test | Piper-spoken commands with added noise (~11-13 dB SNR): English and Telugu heard, answered and spoken correctly; real speaker playback ok |
+| latency | speech end -> first audio (warm): English ~2.4 s; Telugu ~6.2 s auto, ~5.4 s with `voice.language: te` (target < 6 s) |
+| heal | av 19 incompatible with faster-whisper -> av 16.1; router missed "How was my computer" and "disc" -> widened rules + tests; zero-time display bug |
+| review | Streamed TTS so first words start early; queue cleared on interrupt; models only under models_dir (no C: downloads) |
+| audit | covers markers: F1-F4 + P1 in test_voice.py, P1/F2-F4 in test_voice_real.py |
+| quality_gate | ruff clean; pip-audit 0 vulns; policies 0 violations on tracked files (model files are gitignored; kit scanner ignores .gitignore) |
+| deploy | git push + GitHub Actions CI |
+
+Acceptance (VEDA.md Phase 2): spoken English and Telugu commands work end to end with background noise, typed fallback - PASS on recorded/synthetic speech. Live microphone test with the owner's voice is pending (needs the user).
+
 ## Phase 1 (Core chat, files, health, safety)
 
 | Phase | Result |

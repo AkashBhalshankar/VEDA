@@ -1,0 +1,503 @@
+# covers: F1, F2, F3, F4, P1
+"""Voice (Phase 2) with fakes: no mic, speakers or model files needed."""
+
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+
+from tests.conftest import make_file
+from veda.agent.assistant import Assistant, Session
+from veda.agent.registry import Registry
+from veda.voice.audio import Player, Recorder
+from veda.voice.denoise import denoise
+from veda.voice.lazy import Lazy
+from veda.voice.pipeline import UNCLEAR, VoicePipeline, format_turn, run_loop, spoken_summary
+from veda.voice.stt import SpeechToText, pick_language
+from veda.voice.translate import Translator, detect_script
+from veda.voice.tts import Speaker, speakable
+from veda.voice.vad import speech_only
+
+SR = 16000
+
+
+# ---- fakes ---------------------------------------------------------------------------------------
+
+class FakeWhisper:
+    """Mimics WhisperModel.transcribe: (lazy segments, info)."""
+
+    def __init__(self, name, detect="en", probs=None, text="what's eating my disk", logprob=-0.3, no_speech=0.05):
+        self.name, self.detect, self.probs = name, detect, probs
+        self.text, self.logprob, self.no_speech, self.calls = text, logprob, no_speech, []
+
+    def transcribe(self, audio, language=None, **kw):
+        self.calls.append(language)
+        info = NS(language=self.detect, language_probability=0.9, all_language_probs=self.probs)
+        seg = NS(text=" " + self.text, avg_logprob=self.logprob, no_speech_prob=self.no_speech)
+        return iter([seg] if self.text else []), info
+
+
+class FakeTranslator:
+    def __init__(self):
+        self.calls = []
+
+    def translate(self, text, src, tgt):
+        self.calls.append((src, tgt))
+        if src == tgt:
+            return text
+        return {"నా కంప్యూటర్ ఆరోగ్యం ఎలా ఉంది": "How is my computer doing?"}.get(text, f"[{tgt}] {text}")
+
+    def release_idle(self, idle):
+        pass
+
+
+class FakeSpeaker:
+    def __init__(self):
+        self.said = []
+
+    def speak(self, text, lang):
+        self.said.append((text, lang))
+
+    def release_idle(self, idle):
+        pass
+
+
+class FakeStt:
+    def __init__(self, result):
+        self.result = result
+
+    def transcribe(self, audio):
+        return self.result
+
+    def release_idle(self, idle):
+        pass
+
+
+class FakePlayer:
+    def __init__(self):
+        self.stopped = 0
+
+    def stop(self):
+        self.stopped += 1
+
+
+def transcript(text, lang="en", confident=True):
+    from veda.voice.stt import Transcript
+
+    return Transcript(text, lang, 0.9, -0.3, 0.05, "fake", confident, 1.0)
+
+
+def tone(seconds=1.0, freq=440.0, amp=0.5):
+    t = np.arange(int(seconds * SR)) / SR
+    return (amp * np.sin(2 * np.pi * freq * t)).astype(np.float32)
+
+
+@pytest.fixture
+def assistant(cfg, safety, tmp_path):
+    temp = tmp_path / "Temp"
+    make_file(temp / "a.tmp", 100, age_days=2)
+    cfg["junk"]["temp_dirs"] = [temp]
+    cfg["junk"]["downloads_dir"] = tmp_path / "none"
+    cfg["scan"]["default_root"] = temp
+
+    class NoLlm:
+        def run(self, text):
+            raise ConnectionError("down")
+
+    return Assistant(cfg, safety, Registry(cfg, safety, junk_env={}), llm=NoLlm())
+
+
+def make_pipeline(cfg, assistant, result, speaker=None, player=None, translator=None):
+    return VoicePipeline(cfg, assistant, stt=FakeStt(result), translator=translator or FakeTranslator(),
+                         speaker=speaker or FakeSpeaker(), player=player or FakePlayer(),
+                         vad=lambda a: a, denoiser=lambda a: a)
+
+
+# ---- F1: audio, denoise, vad ---------------------------------------------------------------------
+
+def test_denoise_reduces_steady_noise_and_keeps_tone():
+    rng = np.random.default_rng(0)
+    clean = np.concatenate([np.zeros(SR, np.float32), tone(1.0), np.zeros(SR, np.float32)])
+    noisy = clean + rng.normal(0, 0.05, clean.size).astype(np.float32)
+    out = denoise(noisy)
+    assert out.shape == noisy.shape and out.dtype == np.float32
+    noise_before = np.mean(noisy[:SR] ** 2)
+    noise_after = np.mean(out[:SR] ** 2)
+    assert 10 * np.log10(noise_before / noise_after) > 6  # at least 6 dB quieter in the silent part
+    assert np.mean(out[SR:2 * SR] ** 2) > 0.6 * np.mean(clean[SR:2 * SR] ** 2)  # tone mostly kept
+
+
+def test_denoise_short_clip_is_returned_unchanged():
+    short = np.ones(100, np.float32)
+    assert np.array_equal(denoise(short), short)
+
+
+def test_vad_returns_nothing_for_silence():
+    assert speech_only(np.zeros(SR * 2, np.float32)).size == 0
+    assert speech_only(np.zeros(0, np.float32)).size == 0
+
+
+class FakeStream:
+    def __init__(self, blocks):
+        self.blocks = blocks
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, n):
+        return np.full((n, 1), 0.1, np.float32), False
+
+
+class FakeSd:
+    def __init__(self):
+        self.played, self.stopped, self.waited = [], 0, 0
+
+    def InputStream(self, **kw):
+        assert kw["samplerate"] == SR and kw["channels"] == 1
+        return FakeStream(kw)
+
+    def play(self, audio, rate):
+        self.played.append((len(audio), rate))
+
+    def stop(self):
+        self.stopped += 1
+
+    def wait(self):
+        self.waited += 1
+
+
+def test_recorder_records_while_key_held_and_respects_limit():
+    held = iter([True, True, True, False])
+    audio = Recorder(sd=FakeSd()).record(lambda: next(held), max_sec=10)
+    assert audio.size == 3 * 800 and audio.dtype == np.float32
+    capped = Recorder(sd=FakeSd()).record(lambda: True, max_sec=0.1)
+    assert capped.size == 1600
+
+
+def test_player_plays_queue_in_order_and_waits():
+    sd = FakeSd()
+    p = Player(sd=sd)
+    p.play(np.zeros(10), 22050)
+    p.play(np.zeros(20), 22050)
+    p.wait(timeout=5)
+    assert sd.played == [(10, 22050), (20, 22050)] and sd.waited == 2
+
+
+def test_player_stop_clears_queue():
+    import threading
+
+    gate = threading.Event()
+
+    class SlowSd(FakeSd):
+        def wait(self):
+            gate.wait(5)  # first clip "plays" until released
+
+    sd = SlowSd()
+    p = Player(sd=sd)
+    for n in (1, 2, 3):
+        p.play(np.zeros(n), 16000)
+    for _ in range(100):  # let the worker pick up the first clip
+        if sd.played:
+            break
+        threading.Event().wait(0.01)
+    p.stop()
+    gate.set()
+    p.wait(timeout=5)
+    assert sd.played == [(1, 16000)] and sd.stopped == 1
+
+
+def test_player_survives_missing_audio_device():
+    class BrokenSd(FakeSd):
+        def play(self, audio, rate):
+            raise OSError("no output device")
+
+        def stop(self):
+            raise OSError("no output device")
+
+    p = Player(sd=BrokenSd())
+    p.play(np.zeros(5), 16000)
+    p.wait(timeout=5)
+    p.stop()
+
+
+def test_split_for_speech_and_streamed_reply(cfg, assistant, monkeypatch):
+    from veda.tools import health
+    from veda.voice.pipeline import split_for_speech
+
+    line = "CPU 21%, RAM 63%, disks C:\\ 98%, D:\\ 50%, battery 100% (charging), up 31 days."
+    parts = split_for_speech(line)
+    assert parts == ["CPU 21%, RAM 63%, disks C:\\ 98%, D:\\ 50%,", "battery 100% (charging), up 31 days."]
+    assert split_for_speech("One. Two!") == ["One.", "Two!"] and split_for_speech("  ") == []
+    monkeypatch.setattr(health, "snapshot", lambda: {"cpu_percent": 21, "ram": {"percent": 63}, "disks": [
+        {"mount": "C:\\", "percent": 98}, {"mount": "D:\\", "percent": 50}], "battery": {"percent": 100,
+        "plugged": True}, "uptime_sec": 60})
+    spk = FakeSpeaker()
+    turn = make_pipeline(cfg, assistant, transcript("system health", "te"), speaker=spk).process(
+        np.zeros(SR), Session())
+    assert len(spk.said) == 2 and all(lang == "te" for _, lang in spk.said)
+    assert turn.spoken == " ".join(text for text, _ in spk.said)
+    assert 0 <= turn.timings["first_audio"] <= turn.timings["total"]
+    assert "speaking after" in format_turn(turn)
+
+
+def test_lazy_loads_once_and_unloads_when_idle():
+    now, loads = [0.0], []
+    lazy = Lazy("m", lambda: loads.append(1) or "model", clock=lambda: now[0])
+    assert not lazy.loaded and lazy.get() == "model" and lazy.get() == "model" and len(loads) == 1
+    now[0] = 100
+    assert not lazy.release_if_idle(300) and lazy.loaded
+    now[0] = 500
+    assert lazy.release_if_idle(300) and not lazy.loaded
+
+
+# ---- F2: speech to text --------------------------------------------------------------------------
+
+def stt_with(cfg, base, extra=None):
+    models = {"whisper/base": base, **(extra or {})}
+    return SpeechToText(cfg, factory=lambda path: next(
+        m for k, m in models.items() if path.replace("\\", "/").endswith(k)))
+
+
+def test_english_is_transcribed_by_base(cfg):
+    base = FakeWhisper("base", probs=[("en", 0.95), ("te", 0.01)])
+    tr = stt_with(cfg, base).transcribe(np.zeros(SR))
+    assert tr.text == "what's eating my disk" and tr.language == "en" and tr.confident
+    assert base.calls == [None] and tr.model == "whisper/base"
+
+
+def test_telugu_goes_to_telugu_model(cfg):
+    base = FakeWhisper("base", detect="ta", probs=[("ta", 0.5), ("te", 0.4)], text="wrong script")
+    telugu = FakeWhisper("te", text="నా కంప్యూటర్ ఆరోగ్యం ఎలా ఉంది")
+    tr = stt_with(cfg, base, {"whisper/telugu-small-ct2": telugu}).transcribe(np.zeros(SR))
+    assert tr.language == "te" and tr.text.startswith("నా") and telugu.calls == ["te"]
+
+
+def test_allowed_language_without_own_model_reruns_base(cfg):
+    cfg["voice"]["stt"]["models"] = {}
+    base = FakeWhisper("base", detect="ur", probs=[("ur", 0.6), ("hi", 0.3)], text="kya haal hai")
+    tr = stt_with(cfg, base).transcribe(np.zeros(SR))
+    assert tr.language == "hi" and base.calls == [None, "hi"]
+
+
+def test_forced_language_skips_detection(cfg):
+    cfg["voice"]["language"] = "te"
+    base = FakeWhisper("base")
+    telugu = FakeWhisper("te", text="నా కంప్యూటర్")
+    tr = stt_with(cfg, base, {"whisper/telugu-small-ct2": telugu}).transcribe(np.zeros(SR))
+    assert tr.language == "te" and base.calls == [] and telugu.calls == ["te"]
+    cfg["voice"]["language"] = "en"
+    base2 = FakeWhisper("base")
+    assert stt_with(cfg, base2).transcribe(np.zeros(SR)).language == "en" and base2.calls == ["en"]
+    cfg["voice"]["language"] = "klingon"  # unknown -> auto
+    base3 = FakeWhisper("base", probs=[("en", 0.9)])
+    stt_with(cfg, base3).transcribe(np.zeros(SR))
+    assert base3.calls == [None]
+
+
+def test_low_confidence_and_empty_are_flagged(cfg):
+    assert not stt_with(cfg, FakeWhisper("b", logprob=-2.0)).transcribe(np.zeros(SR)).confident
+    assert not stt_with(cfg, FakeWhisper("b", no_speech=0.9)).transcribe(np.zeros(SR)).confident
+    assert not stt_with(cfg, FakeWhisper("b", text="")).transcribe(np.zeros(SR)).confident
+
+
+def test_pick_language_without_probabilities():
+    info = NS(language="en", language_probability=0.8, all_language_probs=None)
+    assert pick_language(info, ["en", "te"]) == ("en", 0.8)
+
+
+def test_stt_release_idle_unloads(cfg):
+    clock = [0.0]
+    stt = SpeechToText(cfg, factory=lambda p: FakeWhisper(p), clock=lambda: clock[0])
+    stt.transcribe(np.zeros(SR))
+    clock[0] = 1000
+    stt.release_idle(300)
+    assert not stt.base.loaded
+
+
+# ---- F3: translation and speech ------------------------------------------------------------------
+
+class FakeSp:
+    def encode(self, text, out_type=str):
+        return text.split()
+
+    def decode(self, tokens):
+        return " ".join(tokens)
+
+
+class FakeCt2:
+    def __init__(self):
+        self.batches = []
+
+    def translate_batch(self, batch, target_prefix, **kw):
+        self.batches.append((batch, target_prefix))
+        pairs = zip(batch, target_prefix, strict=True)
+        return [NS(hypotheses=[[prefix[0], *reversed(src[1:-1])]]) for src, prefix in pairs]
+
+
+def test_translator_uses_nllb_codes_and_keeps_lines(cfg):
+    ct2 = FakeCt2()
+    tr = Translator(cfg, factory=lambda path: (ct2, FakeSp()))
+    out = tr.translate("a b\n\nc d", "en", "te")
+    assert out == "b a\n\nd c"
+    batch, prefix = ct2.batches[0]
+    assert batch[0][0] == "eng_Latn" and batch[0][-1] == "</s>" and prefix[0] == ["tel_Telu"]
+    assert tr.translate("same", "te", "te") == "same" and len(ct2.batches) == 1
+    tr.release_idle(0)
+    assert not tr.model.loaded
+
+
+def test_detect_script():
+    assert detect_script("నా కంప్యూటర్") == "te"
+    assert detect_script("मेरा कंप्यूटर") == "hi"
+    assert detect_script("clean junk") == "en"
+
+
+class FakeVoice:
+    def synthesize(self, text):
+        return iter([NS(audio_int16_array=np.ones(5, np.int16), sample_rate=22050),
+                     NS(audio_int16_array=np.ones(3, np.int16), sample_rate=22050)])
+
+
+def test_speaker_synthesizes_and_plays_with_language_fallback(cfg):
+    sd = FakeSd()
+    loaded = []
+    sp = Speaker(cfg, Player(sd=sd), loader=lambda p: loaded.append(p.name) or FakeVoice())
+    audio, rate = sp.synthesize("hello", "xx")  # unknown language -> English voice
+    assert audio.size == 8 and rate == 22050 and loaded == ["en_US-lessac-medium.onnx"]
+    sp.speak("CPU 12%", "te")
+    assert sd.played == [(8, 22050)] and loaded[-1] == "te_IN-maya-medium.onnx"
+    sp.speak("   ", "en")
+    assert len(sd.played) == 1
+
+
+def test_speakable_and_spoken_summary():
+    assert speakable("Dry run: 3 files, 1.5 GB -> Recycle Bin. CPU 12%") == \
+        "Dry run: 3 files, 1.5 gigabytes to Recycle Bin. CPU 12 percent"
+    assert spoken_summary("One line.", 160) == "One line."
+    assert spoken_summary("Header\n  1. item", 160) == "Header Details are on screen."
+    long = spoken_summary("word " * 60, 40)
+    assert len(long) < 80 and long.endswith("... Details are on screen.")
+    assert spoken_summary("", 10) == ""
+
+
+# ---- F4: pipeline --------------------------------------------------------------------------------
+
+def test_english_turn_reaches_assistant_and_is_spoken(cfg, assistant):
+    spk = FakeSpeaker()
+    p = make_pipeline(cfg, assistant, transcript("clean junk"), speaker=spk)
+    turn = p.process(np.zeros(SR), Session())
+    assert turn.reply.startswith("Dry run: 1 files") and turn.proposal
+    assert spk.said[0][1] == "en" and spk.said[0][0].startswith("Dry run")
+    assert "you (en)> clean junk" in format_turn(turn) and turn.timings["total"] >= 0
+
+
+def test_telugu_turn_translates_both_ways(cfg, assistant, monkeypatch):
+    from veda.tools import health
+
+    monkeypatch.setattr(health, "snapshot", lambda: {"cpu_percent": 12, "ram": {"percent": 77}, "disks": [],
+                                                     "battery": None, "uptime_sec": 60})
+    spk, tr = FakeSpeaker(), FakeTranslator()
+    p = make_pipeline(cfg, assistant, transcript("నా కంప్యూటర్ ఆరోగ్యం ఎలా ఉంది", "te"), speaker=spk, translator=tr)
+    turn = p.process(np.zeros(SR), Session())
+    assert turn.english == "How is my computer doing?" and turn.reply.startswith("CPU 12%")
+    assert tr.calls == [("te", "en"), ("en", "te")]
+    assert spk.said == [(turn.spoken, "te")] and turn.spoken.startswith("[te] CPU 12%")
+    assert "(spoken, te)" in format_turn(turn)
+
+
+def test_voice_approval_and_undo(cfg, assistant, tmp_path):
+    s = Session()
+    for text in ("clean junk", "yes, do it"):
+        make_pipeline(cfg, assistant, transcript(text)).process(np.zeros(SR), s)
+    assert not (tmp_path / "Temp" / "a.tmp").exists()
+    turn = make_pipeline(cfg, assistant, transcript("undo that")).process(np.zeros(SR), s)
+    assert "Restored 1" in turn.reply and (tmp_path / "Temp" / "a.tmp").exists()
+
+
+def test_unclear_audio_asks_to_repeat_or_type(cfg, assistant):
+    spk = FakeSpeaker()
+    turn = make_pipeline(cfg, assistant, transcript("mumble", confident=False), speaker=spk).process(
+        np.zeros(SR), Session())
+    assert turn.unclear and turn.reply == UNCLEAR and spk.said == [(UNCLEAR, "en")]
+    silent = VoicePipeline(cfg, assistant, stt=FakeStt(None), translator=FakeTranslator(), speaker=FakeSpeaker(),
+                           player=FakePlayer(), vad=lambda a: np.zeros(0, np.float32), denoiser=lambda a: a)
+    assert silent.process(np.zeros(SR), Session()).unclear
+
+
+def test_stop_interrupts_speech(cfg, assistant):
+    player, spk = FakePlayer(), FakeSpeaker()
+    turn = make_pipeline(cfg, assistant, transcript("Stop!"), speaker=spk, player=player).process(
+        np.zeros(SR), Session())
+    assert turn.reply == "Okay." and player.stopped == 1 and spk.said == []
+
+
+def test_typed_fallback_handles_telugu_script(cfg, assistant):
+    tr = FakeTranslator()
+    p = make_pipeline(cfg, assistant, transcript("x"), translator=tr)
+    turn = p.respond_typed("నా కంప్యూటర్ ఆరోగ్యం ఎలా ఉంది", Session())
+    assert turn.language == "te" and turn.english == "How is my computer doing?"
+    assert p.respond_typed("help", Session()).language == "en"
+
+
+def test_no_speak_option(cfg, assistant):
+    cfg["voice"]["speak"] = False
+    spk = FakeSpeaker()
+    make_pipeline(cfg, assistant, transcript("help"), speaker=spk).process(np.zeros(SR), Session())
+    assert spk.said == []
+
+
+def test_push_to_talk_loop_with_typed_fallback(cfg, assistant):
+    results = iter([transcript("mumble", confident=False), transcript("help")])
+
+    class SeqStt(FakeStt):
+        def transcribe(self, audio):
+            return next(results)
+
+    player = FakePlayer()
+    p = VoicePipeline(cfg, assistant, stt=SeqStt(None), translator=FakeTranslator(), speaker=FakeSpeaker(),
+                      player=player, vad=lambda a: a, denoiser=lambda a: a)
+    # key states: idle, pressed (turn 1: held 2 blocks), idle, pressed (turn 2), idle
+    keys = iter([False, True, True, True, False, False, True, True, False, False])
+    ticks = iter(range(100))
+    shown, typed = [], iter(["system health?"])
+
+    class Rec:
+        def record(self, keep_going, max_sec):
+            while keep_going():
+                pass
+            return np.zeros(SR, np.float32)
+
+    run_loop(p, Session(), Rec(), lambda hk: next(keys, False), "ctrl+space", shown.append,
+             lambda prompt: next(typed, ""), should_stop=lambda: next(ticks) > 12, sleep=lambda s: None)
+    out = "\n".join(shown)
+    assert "Hold ctrl+space" in out and out.count("listening...") == 2
+    assert UNCLEAR in out and "you (en)> system health?" in out and "Try:" in out
+    assert player.stopped == 2  # each key press interrupts speech
+
+
+def test_cli_voice_file_and_loop(cfg, assistant, monkeypatch, capsys):
+    from veda import main as main_mod
+
+    p = make_pipeline(cfg, assistant, transcript("help"))
+    p.player = Player(sd=FakeSd())
+    monkeypatch.setattr("veda.voice.audio.load_audio", lambda path: np.zeros(SR, np.float32))
+    assert main_mod.run_voice(cfg, "clip.wav", no_speak=False, pipeline=p) == 0
+    assert "veda> Try:" in capsys.readouterr().out
+    deps = {"recorder": None, "is_pressed": lambda hk: False, "read_typed": input,
+            "should_stop": iter([False, True]).__next__, "sleep": lambda s: None}
+    assert main_mod.run_voice(cfg, None, no_speak=True, pipeline=p, loop_deps=deps) == 0
+    assert cfg["voice"]["speak"] is False and "Hold ctrl+space" in capsys.readouterr().out
+
+
+def test_doctor_reports_voice_models(cfg, tmp_path):
+    from veda.doctor import check_voice_models
+
+    cfg["voice"]["models_dir"] = tmp_path / "empty-models"
+    missing = check_voice_models(cfg)
+    assert missing.status == "warn" and "whisper/base" in missing.detail
+    for rel in missing.data["missing"]:
+        make_file(tmp_path / "empty-models" / rel)
+    assert check_voice_models(cfg).status == "ok"

@@ -33,7 +33,14 @@ def cfg(tmp_path):
     """Config pointing every path into tmp_path."""
     file = tmp_path / "veda.yaml"
     file.write_text("paths:\n  data_dir: data\n  log_dir: logs\n", encoding="utf-8")
-    return load_config(file)
+    loaded = load_config(file)
+    voice = loaded["voice"]  # placeholder model files so "all systems ready" scenarios stay ready
+    for rel in [voice["stt"]["model"], *voice["stt"]["models"].values(), voice["translate_model"],
+                *voice["voices"].values()]:
+        target = voice["models_dir"] / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+    return loaded
 
 
 class FakeOllama:

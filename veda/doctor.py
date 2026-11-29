@@ -203,6 +203,22 @@ def check_mic(sd: Any = None) -> CheckResult:
     return CheckResult("microphone", OK, f"{name} ({len(inputs)} input devices)", {"default": name})
 
 
+# ---- voice models -------------------------------------------------------------------------------
+
+def check_voice_models(cfg: dict) -> CheckResult:
+    """Speech models (Whisper, NLLB, Piper voices) present under voice.models_dir."""
+    voice = cfg.get("voice") or {}
+    root = Path(voice.get("models_dir", "models"))
+    stt = voice.get("stt") or {}
+    wanted = [stt.get("model"), *(stt.get("models") or {}).values(), voice.get("translate_model"),
+              *(voice.get("voices") or {}).values()]
+    missing = [w for w in wanted if w and not (root / w).exists()]
+    if missing:
+        return CheckResult("voice models", WARN, f"missing in {root}: {', '.join(missing)} (see README)",
+                           {"missing": missing})
+    return CheckResult("voice models", OK, f"{len(wanted)} models in {root}")
+
+
 # ---- runner -------------------------------------------------------------------------------------
 
 def run_doctor(cfg: dict, skip_llm: bool = False, http: HttpFn = http_json, mic_module: Any = None,
@@ -222,6 +238,7 @@ def run_doctor(cfg: dict, skip_llm: bool = False, http: HttpFn = http_json, mic_
         results.append(CheckResult("llm reply", FAIL, "skipped: brain model not available"))
     results.extend(check_disk(cfg, usage))
     results.append(check_mic(mic_module))
+    results.append(check_voice_models(cfg))
     for r in results:
         log.log(logging.ERROR if r.status == FAIL else logging.INFO, "doctor %s: %s - %s", r.name, r.status, r.detail)
     return results

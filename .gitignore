@@ -17,3 +17,6 @@ reports/
 # AIDLC runtime state (spec and plan are kept)
 .aidlc/state/run.json
 .aidlc/state/events.jsonl
+# Local AI models (large; see README "Voice models")
+models/
+.convert-venv/

@@ -28,6 +28,10 @@ from veda.agent.router import extract_path, route
     ("end task chrome.exe", "kill_process"),
     ("system health", "system_health"),
     ("how is my pc doing", "system_health"),
+    ("How was my computer doing?", "system_health"),  # real Whisper output for "How is my computer doing?"
+    ("how's the laptop", "system_health"),
+    ("what is eating my disc?", "disk_usage"),  # Whisper small spells it "disc"
+    ("how much free space do I have", "disk_usage"),
     ("battery?", "system_health"),
     ("yes, do it", "confirm"),
     ("go ahead", "confirm"),
