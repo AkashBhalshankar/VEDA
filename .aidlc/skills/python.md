@@ -1,0 +1,5 @@
+- Python 3.10+. Entry points: `main.py` or a package with `__main__.py`. Pin dependencies in `requirements.txt`.
+- Web APIs: FastAPI + uvicorn; models with pydantic; config via environment variables (`os.environ`), never hard-coded.
+- Layout: `app/` (code), `tests/` (with `__init__.py`), `requirements.txt`, `.env.example`, `README.md`.
+- Tests: stdlib `unittest` unless pytest is in requirements. Run from project root: `python -m unittest discover -s tests -t .`.
+- Style: type hints on public functions, small functions, no global mutable state.

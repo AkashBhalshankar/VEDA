@@ -1,0 +1,14 @@
+name: python-fastapi-api
+description: REST API with FastAPI + uvicorn, env-based config, /health endpoint, pytest, lint (ruff), dependency audit, Dockerfile and CI included.
+language: python
+skills: [python]
+smoke_path: /health
+commands:
+  install: pip install -r requirements.txt -r requirements-dev.txt
+  test: pytest -q
+  check: python -m compileall -q -x '(\.aidlc|\.venv|venv|node_modules|\.git|workspace)' .
+  lint: ruff check .
+  audit: pip-audit -r requirements.txt
+  coverage: pytest -q --cov=app --cov-fail-under=70
+components: [docker-python, ci-python]
+notes: App code in app/ (app/main.py exposes `app`); config via app/config.py reading env vars; add routers as app/routers/*.py and include them in main.py. Tests in tests/ use fastapi.testclient.

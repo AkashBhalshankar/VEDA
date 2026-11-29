@@ -1,0 +1,37 @@
+# AIDLC pipeline: ordered phases the Orchestrator walks through.
+# gate: true   -> pauses for human approval BEFORE the phase runs (unless --yes).
+# gate: after  -> pauses for approval AFTER the phase ran (e.g. review the generated plan).
+phases:
+  - id: intake
+    description: Read the idea (dropsync.md), clarify gaps, produce spec.md
+    gate: true
+  - id: plan
+    description: Planner splits the spec into features and small sub-tasks (a dependency graph)
+    gate: after   # you review the plan after it is created
+  - id: build
+    description: Builder agents implement sub-tasks (parallel when files are disjoint) and merge them per feature
+    gate: false
+  - id: unit_test
+    description: Tester writes and runs unit tests per merged feature; healer fixes failures
+    gate: false
+  - id: integration_test
+    description: Cross-feature integration tests
+    gate: false
+  - id: system_test
+    description: Full build + full test run
+    gate: false
+  - id: review
+    description: Reviewer recommends improvements; builder self-corrects (capped)
+    gate: false
+  - id: audit
+    description: Auditor compares spec vs board vs tests; missing work triggers a rework round (capped)
+    gate: false
+  - id: quality_gate
+    description: Policy-as-code (secrets, required files, licenses), lint, dependency audit, coverage - fixed or escalated
+    gate: false
+  - id: deploy
+    description: staging -> smoke test -> promote to prod -> smoke test (auto rollback on failure); captures the live link
+    gate: true
+  - id: final_check
+    description: Programmatic completeness check, smoke test, report, learning
+    gate: false

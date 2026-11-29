@@ -1,0 +1,2 @@
+name: docker-python
+description: Dockerfile for a FastAPI/uvicorn app (non-root, PORT env)

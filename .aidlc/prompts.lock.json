@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "digest": "c565551da4a7",
+  "files": {
+    "agents/auditor.md": "02a8f39be194",
+    "agents/builder.md": "653563d2811c",
+    "agents/clarifier.md": "b16030c0904b",
+    "agents/deployer.md": "26b51289fabe",
+    "agents/healer.md": "0e35c6a6c2b4",
+    "agents/orchestrator.md": "51f4b0aa7e03",
+    "agents/planner.md": "1feaec0403f9",
+    "agents/reflector.md": "f0383daa6e45",
+    "agents/reviewer.md": "7a24c416eb8d",
+    "agents/tester.md": "97d9283f3e08",
+    "skills/coding.md": "74ee2aca2841",
+    "skills/config-debugging.md": "1e7476c5ecd1",
+    "skills/deploy.md": "1f0dec3034d2",
+    "skills/lane-backend.md": "d358ebd531d6",
+    "skills/lane-data.md": "e0da6700ff63",
+    "skills/lane-devops.md": "ac600363c915",
+    "skills/lane-frontend.md": "dd89691afbc2",
+    "skills/lane-qa.md": "b9ddb10bde30",
+    "skills/lane-security.md": "a8e05c0270e2",
+    "skills/lane-ux.md": "87a91f83527e",
+    "skills/node-web.md": "1ef3eadd1a91",
+    "skills/python.md": "26d740e2d8ab",
+    "skills/testing.md": "629afcfaa948",
+    "pipeline.yaml": "77835117cfff",
+    "harness.yaml": "bcd49f4a20ed",
+    "policies.yaml": "080b1bef6540"
+  }
+}

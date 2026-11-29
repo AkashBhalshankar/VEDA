@@ -1,0 +1,9 @@
+name: python-lib
+description: Small Python library, script or CLI (stdlib + unittest). Fast, zero dependencies; best for utilities and simple automations.
+language: python
+skills: [python]
+commands:
+  test: python -m unittest discover -s tests -t .
+  check: python -m compileall -q -x '(\.aidlc|\.venv|venv|node_modules|\.git|workspace)' .
+components: []
+notes: Put code in a package/module named after the project; keep tests in tests/ (tests/__init__.py exists).

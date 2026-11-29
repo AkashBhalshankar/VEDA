@@ -1,0 +1,12 @@
+name: node-react-vite
+description: React single-page app with Vite, Vitest + Testing Library, dependency audit, Dockerfile and CI included. Best for UI-heavy ideas.
+language: node
+skills: [node-web]
+smoke_path: /
+commands:
+  install: npm install
+  build: npm run build
+  test: npm test
+  audit: npm audit --audit-level=high
+components: [docker-node, ci-node]
+notes: Screens go in src/screens/<Name>.jsx and are routed from src/App.jsx; shared components in src/components/. Tests live next to code as *.test.jsx (vitest + jsdom).

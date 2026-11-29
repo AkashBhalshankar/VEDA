@@ -1,0 +1,31 @@
+# VEDA configuration. Relative paths resolve against this file's folder.
+# ~ and environment variables (%VAR% or $VAR) are expanded.
+user_name: Akash
+reply_style: brief            # brief | detailed
+
+paths:
+  data_dir: data              # SQLite db, caches
+  log_dir: logs
+  reports_dir: reports
+  db_file: veda.db            # inside data_dir unless absolute
+
+logging:
+  level: INFO                 # file log level
+  console_level: WARNING
+  max_bytes: 1000000
+  backups: 3
+
+ollama:
+  host: http://localhost:11434
+  brain_model: qwen2.5:7b
+  router_model: qwen2.5:3b    # optional; missing = warn only
+  timeout_sec: 180            # first load of a 7B model on CPU is slow
+
+disk:
+  min_free_gb: 10             # warn below this
+  critical_free_gb: 2         # fail below this
+
+hotkeys:
+  push_to_talk: ctrl+space
+
+protected_paths: []           # extra folders VEDA must never touch (Phase 1 safety layer)

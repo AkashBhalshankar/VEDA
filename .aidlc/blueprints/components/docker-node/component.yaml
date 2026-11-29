@@ -1,0 +1,2 @@
+name: docker-node
+description: Multi-stage Dockerfile for a Vite SPA served by nginx

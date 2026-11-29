@@ -1,0 +1,19 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+build/
+*.egg-info/
+.coverage
+.pytest_cache/
+.ruff_cache/
+# VEDA runtime data (db, logs, caches) - configurable via veda.yaml
+data/
+logs/
+reports/
+# AIDLC runtime state (spec and plan are kept)
+.aidlc/state/run.json
+.aidlc/state/events.jsonl

@@ -1,0 +1,65 @@
+# Harness: the runtime rules every agent inherits. Edit freely.
+models:                      # model tiers (change to whatever you have access to)
+  cheap: claude-haiku-5-5
+  default: claude-sonnet-5-5
+  strong: claude-opus-5-5
+role_tier:                   # which tier each role uses (save tokens: cheap for routine, strong for planning/healing escalation)
+  clarifier: default
+  planner: strong
+  builder: default
+  tester: default
+  healer: default
+  reviewer: default
+  auditor: cheap
+  deployer: cheap
+  reflector: cheap
+budget:
+  total_tokens: 2000000      # hard stop for the whole run
+  per_task_tokens: 80000     # hard stop per task/feature (includes its heal attempts)
+  max_output_tokens: 8000
+context:
+  max_chars:                 # per-call context caps (chars, ~4 chars per token)
+    default: 24000
+    builder: 30000
+    healer: 20000
+    auditor: 16000
+  file_max_chars: 6000
+  lessons_top_k: 5
+  repo_map_max_entries: 120
+  log_tail_lines: 60
+plan:
+  max_tasks: 40
+heal:
+  max_attempts_per_key: 5    # total fix attempts per failing step
+  same_error_limit: 2        # same error fingerprint seen this many times -> switch to strong model once
+  allow_model_switch: true
+review:
+  max_fixes: 5
+audit:
+  max_rounds: 2
+parallel: 3                  # max concurrent builder tasks (only tasks with disjoint files)
+sandbox:
+  allow_cmds: [python, python3, pip, pip3, npm, npx, node, pnpm, yarn, pytest, uvicorn, git, make, docker, vercel, flyctl, fly, railway, netlify, gh, ls, cat, echo, mkdir, touch]
+  deny_patterns: ["rm -rf /", "sudo", "| sh", "| bash", "git push --force", "git push -f", "mkfs", "shutdown", "curl http"]
+  deny_write: [".aidlc", ".git", ".env"]   # agents may never write here (secrets and the framework itself)
+  cmd_timeout_sec: 300
+learn:
+  max_lessons: 30
+  require_approval: true     # lessons stay "pending" until you approve them
+quality:                     # quality gate (phase `quality_gate`, runs before deploy)
+  policy: true               # policies.yaml (secrets, required files, licenses, ...)
+  lint: true                 # commands.lint   (skipped with a note if the tool is not installed)
+  audit: true                # commands.audit  (dependency vulnerability scan)
+  coverage: true             # commands.coverage (e.g. pytest --cov-fail-under=70)
+git:
+  enabled: auto              # auto = only inside an existing git repo or a factory workspace; true = always; false = never
+deploy:
+  smoke_retries: 3
+factory:
+  wip_limit: 1               # max ideas open at once (in progress / paused / escalated): finish before starting more
+  default_idea_budget_tokens: 1000000
+  workspace_dir: workspace   # where queued ideas are generated (relative to the folder containing .aidlc)
+pricing:                     # USD per 1M tokens - fill in YOUR prices to get cost estimates in METRICS.md (0 = unknown)
+  cheap:   {in: 0, out: 0}
+  default: {in: 0, out: 0}
+  strong:  {in: 0, out: 0}

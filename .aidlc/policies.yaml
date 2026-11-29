@@ -1,0 +1,17 @@
+# Policy-as-code: checked by the quality gate with plain code (no tokens). severity: block (must fix) | warn (reported).
+required_files: [README.md, .gitignore, .env.example]
+required_gitignore: [".env"]
+forbidden_files: [id_rsa, "*.pem", "*.p12", "*.key"]
+max_file_kb: 500
+denied_licenses: [GPL-2.0, GPL-3.0, AGPL-3.0]     # checked in package.json / pyproject.toml license fields
+warn_unpinned_requirements: true
+forbidden_patterns:
+  - {name: aws-access-key, regex: 'AKIA[0-9A-Z]{16}'}
+  - {name: private-key, regex: '-----BEGIN [A-Z ]*PRIVATE KEY-----'}
+  - name: hardcoded-secret
+    regex: '(?i)(api[_-]?key|secret|password|token)\s*[:=]\s*["''][A-Za-z0-9_\-/+=]{12,}["'']'
+    exclude: ["tests/*", "*.md", "*.example", "design/*"]
+  - name: placeholder-code
+    regex: '\b(TODO|FIXME|XXX)\b'
+    extensions: [".py", ".js", ".jsx", ".ts", ".tsx"]
+    severity: warn

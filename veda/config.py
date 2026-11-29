@@ -1,0 +1,116 @@
+"""Load veda.yaml, merge it over built-in defaults and resolve paths."""
+
+from __future__ import annotations
+
+import copy
+import os
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+CONFIG_ENV = "VEDA_CONFIG"
+DEFAULT_FILE = "veda.yaml"
+
+DEFAULTS: dict[str, Any] = {
+    "user_name": "",
+    "reply_style": "brief",
+    "paths": {
+        "data_dir": "data",
+        "log_dir": "logs",
+        "reports_dir": "reports",
+        "db_file": "veda.db",
+    },
+    "logging": {"level": "INFO", "console_level": "WARNING", "max_bytes": 1_000_000, "backups": 3},
+    "ollama": {
+        "host": "http://localhost:11434",
+        "brain_model": "qwen2.5:7b",
+        "router_model": "qwen2.5:3b",
+        "timeout_sec": 180,
+    },
+    "disk": {"min_free_gb": 10, "critical_free_gb": 2},
+    "hotkeys": {"push_to_talk": "ctrl+space"},
+    "protected_paths": [],
+}
+
+
+class ConfigError(Exception):
+    """Raised when the config file cannot be read or is invalid."""
+
+
+def deep_merge(base: dict, override: dict) -> dict:
+    """Return a new dict with `override` merged recursively over `base`."""
+    result = copy.deepcopy(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = deep_merge(result[key], value)
+        else:
+            result[key] = copy.deepcopy(value)
+    return result
+
+
+def expand_path(value: str | os.PathLike, base_dir: Path) -> Path:
+    """Expand ~ and env vars, then resolve relative paths against base_dir."""
+    text = os.path.expandvars(os.path.expanduser(str(value)))
+    path = Path(text)
+    if not path.is_absolute():
+        path = base_dir / path
+    return path.resolve()
+
+
+def find_config_file(path: str | os.PathLike | None = None) -> Path:
+    """Pick the config file: explicit path, then $VEDA_CONFIG, then ./veda.yaml."""
+    if path:
+        return Path(path)
+    env = os.environ.get(CONFIG_ENV, "").strip()
+    if env:
+        return Path(env)
+    return Path.cwd() / DEFAULT_FILE
+
+
+def _read_yaml(file: Path) -> dict[str, Any]:
+    """Read a YAML mapping from file; raise ConfigError on any problem."""
+    try:
+        loaded = yaml.safe_load(file.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"Invalid YAML in {file}: {exc}") from exc
+    except OSError as exc:
+        raise ConfigError(f"Cannot read {file}: {exc}") from exc
+    if loaded is None:
+        return {}
+    if not isinstance(loaded, dict):
+        raise ConfigError(f"{file} must contain a mapping at the top level")
+    return loaded
+
+
+def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
+    """Load the config and return a dict with resolved `Path` objects under `paths`.
+
+    An explicitly named file (argument or $VEDA_CONFIG) must exist; the default ./veda.yaml is optional.
+    Extra keys added: `config_file` (Path or None) and `config_found` (bool).
+    """
+    explicit = bool(path) or bool(os.environ.get(CONFIG_ENV, "").strip())
+    file = find_config_file(path)
+    found = file.is_file()
+    if not found and explicit:
+        raise ConfigError(f"Config file not found: {file}")
+    data = _read_yaml(file) if found else {}
+
+    cfg = deep_merge(DEFAULTS, data)
+    for section in ("paths", "logging", "ollama", "disk", "hotkeys"):
+        if not isinstance(cfg.get(section), dict):
+            raise ConfigError(f"'{section}' in {file} must be a mapping")
+    base_dir = file.parent.resolve() if found else Path.cwd().resolve()
+
+    env_host = os.environ.get("OLLAMA_HOST", "").strip()
+    if env_host:
+        cfg["ollama"]["host"] = env_host if "://" in env_host else f"http://{env_host}"
+
+    paths = cfg["paths"]
+    for key in ("data_dir", "log_dir", "reports_dir"):
+        paths[key] = expand_path(paths[key], base_dir)
+    paths["db_file"] = expand_path(paths["db_file"], paths["data_dir"])
+    cfg["protected_paths"] = [expand_path(p, base_dir) for p in cfg.get("protected_paths") or []]
+    cfg["config_file"] = file.resolve() if found else None
+    cfg["config_found"] = found
+    return cfg

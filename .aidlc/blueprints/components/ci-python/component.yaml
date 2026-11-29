@@ -1,0 +1,2 @@
+name: ci-python
+description: GitHub Actions CI: install, lint, test (Python)

@@ -1,0 +1,4 @@
+- Smallest correct implementation of the task; follow existing naming and structure from the repo map.
+- Validate inputs at boundaries; handle errors explicitly; never swallow exceptions silently.
+- No secrets in code. Add every new env var to `.env.example` with a safe placeholder.
+- Public interfaces named in the task description must match exactly (other tasks depend on them in parallel).

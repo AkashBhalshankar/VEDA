@@ -1,0 +1,4 @@
+- Smallest viable target per stack: static/SPA -> Netlify/Vercel/GitHub Pages; Node/Python API -> Render/Railway/Fly.io (Dockerfile ok).
+- Always: health endpoint (`/health`), `PORT` env var, `.env.example`, README "Run & deploy" section.
+- Container: slim base image, non-root user, copy manifest first for layer caching, `CMD` bound to `0.0.0.0:$PORT`.
+- Never put secrets in the image or repo; list required env vars for the user to set in the platform dashboard.

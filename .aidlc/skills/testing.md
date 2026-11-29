@@ -1,0 +1,4 @@
+- One test file per feature; test names state behaviour (`test_add_returns_sum`).
+- Cover: happy path per acceptance bullet, one boundary, one invalid input.
+- Deterministic only: freeze time, seed randomness, mock network/DB/LLM calls.
+- Assertions are sacred: tests may be fixed to match the SPEC, never loosened to match buggy code.

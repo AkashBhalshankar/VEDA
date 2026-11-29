@@ -1,0 +1,2 @@
+name: ci-node
+description: GitHub Actions CI: install, test, build (Node)

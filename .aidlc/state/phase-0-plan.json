@@ -1,0 +1,17 @@
+{
+  "phase": "Phase 0 - Setup",
+  "features": [
+    {"id": "F1", "name": "Configuration"},
+    {"id": "F2", "name": "Logging"},
+    {"id": "F3", "name": "SQLite database"},
+    {"id": "F4", "name": "Doctor health check"}
+  ],
+  "tasks": [
+    {"id": "T1", "feature": "F1", "lane": "devops", "title": "Scaffold: pyproject, requirements, .gitignore, .env.example, README, veda.yaml, CI", "deps": [], "files": ["pyproject.toml", "requirements.txt", "requirements-dev.txt", ".gitignore", ".env.example", "README.md", "veda.yaml", ".github/workflows/ci.yml"], "status": "todo"},
+    {"id": "T2", "feature": "F1", "lane": "backend", "personas": ["P1"], "title": "Config loader", "deps": ["T1"], "files": ["veda/__init__.py", "veda/config.py"], "status": "todo"},
+    {"id": "T3", "feature": "F2", "lane": "backend", "personas": ["P1"], "title": "Logging setup", "deps": ["T2"], "files": ["veda/log.py"], "status": "todo"},
+    {"id": "T4", "feature": "F3", "lane": "data", "title": "SQLite schema + settings helpers", "deps": ["T2"], "files": ["veda/db/__init__.py", "veda/db/schema.py"], "status": "todo"},
+    {"id": "T5", "feature": "F4", "lane": "backend", "personas": ["P1"], "title": "Doctor checks (ollama, disk, mic, config, db)", "deps": ["T2", "T3", "T4"], "files": ["veda/doctor.py"], "status": "todo"},
+    {"id": "T6", "feature": "F4", "lane": "backend", "personas": ["P1"], "title": "CLI entrypoint python -m veda doctor", "deps": ["T5"], "files": ["veda/__main__.py", "veda/main.py"], "status": "todo"}
+  ]
+}
