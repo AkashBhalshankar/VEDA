@@ -1,5 +1,17 @@
 # AIDLC report - VEDA
 
+## Phase 6 slice B (Expenses, journal, preparation tracker, autostart)
+
+| Phase | Result |
+|---|---|
+| intake | `.aidlc/context/spec.md` slice B, changed by the owner: preparation tracker instead of the job tracker; start VEDA at Windows login |
+| build | `veda/productivity/{ledger,prep,more}.py`, 12 tools, router rules, `veda/autostart.py` + `veda autostart on/off/status`, schema v3, briefing lines |
+| unit / integration tests | 526 passed (+78 in `test_productivity_b.py`, autostart in `test_cli.py`), coverage 94% |
+| system test | Autostart installed in the real Startup folder (launcher waits 15 s, then runs `scripts/VEDA.vbs`) |
+| heal | "I spent 20 minutes walking" was read as an expense -> amounts followed by a time unit are not money; "15 March" without "on" was not a date; "preparing" lost its "prep" prefix; "add topics" added a topic called "s" |
+| review | all data local; autostart is one visible file, removable with one command |
+| quality_gate | ruff clean; no new dependencies |
+
 ## Phase 6 slice A (Reminders, notes, to-dos, focus timer)
 
 | Phase | Result |

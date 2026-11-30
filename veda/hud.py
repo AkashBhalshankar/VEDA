@@ -102,6 +102,7 @@ class HudService:
             mine = Productivity(self.cfg).summary()
             if mine["reminders_today"]:
                 lines.append(f"{mine['reminders_today']} reminder{'s' if mine['reminders_today'] != 1 else ''} today")
+            lines.extend(mine["prep"])
             if mine["todos_open"]:
                 lines.append(f"{mine['todos_open']} open to-do{'s' if mine['todos_open'] != 1 else ''}")
         except Exception as exc:  # the briefing must still load without them

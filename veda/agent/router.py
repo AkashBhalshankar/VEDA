@@ -44,6 +44,42 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("set_reminder", re.compile(
         r"\bremind me\b|\bset (a |an |the )?(reminder|alarm|timer)\b|\bwake me up\b|^\W*(timer|reminder)\b|"
         r"\bstart (a |the )?timer\b", _I)),
+    # preparation tracker
+    ("prep_add_topics", re.compile(r"\badd\b.*\b(topics?|chapters?|subjects?|units?)\b", _I)),
+    ("prep_next", re.compile(
+        r"\bwhat (should|do|can) i (study|revise|learn|prepare)\b|\bstudy (plan|next)\b|"
+        r"\bwhat'?s next (to|in) (study|my prep)", _I)),
+    ("prep_status", re.compile(
+        r"\b(prep|preparation)\b.*\b(status|progress|going|report|summary)\b|\bhow('s| is) my (prep|preparation)\b|"
+        r"\b(show|check)\b.*\b(my )?(prep|preparation)\b", _I)),
+    ("prep_add_goal", re.compile(
+        r"\b(start|create|set up|begin|make|add)\b.*\b(prep|preparation|preparing|prepare)\b|"
+        r"\bi('m| am) (preparing|prepare) for\b|\bi (want|need) to (prepare|prep) for\b|\bpreparation goal\b", _I)),
+    ("prep_log", re.compile(
+        r"\bi (have |'ve )?(studied|revised|practi[sc]ed|learn(ed|t))\b.*\b(minutes?|mins?|hours?|hrs?)\b|"
+        r"\bi (have |'ve )?spent\b.*\b(minutes?|mins?|hours?|hrs?)\b.*\b(on|studying|revising|learning|"
+        r"practi[sc]ing|preparing)\b|"
+        r"\blog\b.*\b(minutes?|mins?|hours?|hrs?)\b|\blog\b.*\b(study|studying|prep)\b", _I)),
+    ("prep_mark", re.compile(
+        r"\bmark\b.*\b(learn(ed|t)|revised|mastered|in progress|learning)\b|\bi (have |'ve )?(revised|mastered)\b|"
+        r"\b(revised|finished learning|learned|learnt)\b\s+\w+", _I)),
+    # expenses and journal
+    ("delete_expense", re.compile(r"\b(delete|remove)\b.*\bexpense\b\s*#?\d+", _I)),
+    ("list_expenses", re.compile(r"\b(show|list|read)\b.*\b(my )?expenses\b|\blatest expenses\b", _I)),
+    ("expense_summary", re.compile(
+        r"\bhow much (did|have|do) i (spend|spent)\b|"
+        r"\b(my )?(expenses|spending)\b.*\b(today|week|month|total|summary|on)\b|"
+        r"\bexpense (report|summary)\b|\bwhat did i spend\b", _I)),
+    ("add_expense", re.compile(
+        r"\b(add|log|record|note|enter)\b.*\bexpense\b|"
+        r"\b(spent|paid)\b\s*(rs\.?|inr|₹|\$)?\s*\d[\d,.]*(?![\d,.])(?!\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|seconds?)\b)|"
+        r"^\W*(i )?(just )?(bought|purchased)\b.*\b(for|at)\b.*\d", _I)),
+    ("read_journal", re.compile(
+        r"\b(read|show|open)\b.*\b(journal|diary)\b|\bwhat did i (write|journal)\b|"
+        r"\bmy (journal|diary)\b\s*(entries)?$", _I)),
+    ("add_journal", re.compile(
+        r"^\W*(journal|dear diary)\b|\b(write|add|put|save)\b.*\b(in|to|into) my (journal|diary)\b|\bjournal entry\b",
+        _I)),
     ("delete_note", re.compile(r"\b(delete|remove)\b.*\bnote\b\s*#?\d+", _I)),
     ("find_notes", re.compile(
         r"\b(show|list|find|search|read|get|open)\b.*\bnotes?\b|\bmy notes\b|\bwhat (are|were) my notes\b|"
@@ -138,6 +174,11 @@ def route(text: str) -> Intent | None:
             days = _DAYS_RE.search(text)
             if days:
                 args["days"] = int(days.group(1))
+        if name in ("add_expense", "expense_summary", "list_expenses", "add_journal", "read_journal", "prep_add_goal",
+                    "prep_add_topics", "prep_log", "prep_mark", "prep_status", "prep_next"):
+            args["text"] = text
+        if name == "delete_expense":
+            args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("set_reminder", "add_note", "add_todo", "search_files"):
             args["text" if name != "search_files" else "query"] = text
         if name == "cancel_reminder":

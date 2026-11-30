@@ -137,6 +137,29 @@ class Registry:
             Tool("focus_timer", "Pomodoro focus timer: start, stop or status.", self.focus_timer,
                  params={"action": (str, None, "'start' (default), 'stop' or 'status'"),
                          "minutes": (int, None, "length of a work block (default 25)")}),
+            Tool("add_expense", "Record an expense, e.g. 'spent 200 on lunch'.", self.add_expense,
+                 params={"text": (str, ..., "the sentence with the amount and what it was for")}),
+            Tool("expense_summary", "How much was spent: today, this week, this month, or on a category.",
+                 self.expense_summary, params={"text": (str, None, "the question, e.g. 'this month on food'")}),
+            Tool("list_expenses", "Latest expenses.", self.list_expenses,
+                 params={"text": (str, None, "optional period, e.g. 'this week'")}),
+            Tool("delete_expense", "Delete an expense by number.", self.delete_expense,
+                 params={"id": (int, ..., "expense number")}),
+            Tool("add_journal", "Write an entry in the journal.", self.add_journal,
+                 params={"text": (str, ..., "the entry")}),
+            Tool("read_journal", "Read journal entries (latest, or a period like 'yesterday').", self.read_journal,
+                 params={"text": (str, None, "optional period")}),
+            Tool("prep_add_goal", "Start a preparation goal (exam, interview) with an optional date.",
+                 self.prep_add_goal, params={"text": (str, ..., "e.g. 'start preparing for GATE by 15 March'")}),
+            Tool("prep_add_topics", "Add topics to a preparation goal.", self.prep_add_topics,
+                 params={"text": (str, ..., "e.g. 'add topics transformers, RAG and agents to GATE'")}),
+            Tool("prep_log", "Log study time, e.g. 'I studied transformers for 45 minutes'.", self.prep_log,
+                 params={"text": (str, ..., "the sentence with the topic and the duration")}),
+            Tool("prep_mark", "Mark a preparation topic learned, in progress or revised.", self.prep_mark,
+                 params={"text": (str, ..., "e.g. 'mark transformers as learned'")}),
+            Tool("prep_status", "Preparation progress: percent done, days left, hours this week, streak.",
+                 self.prep_status, params={"text": (str, None, "optional goal name")}),
+            Tool("prep_next", "What to study next.", self.prep_next, params={"text": (str, None, "optional goal")}),
             Tool("system_health", "CPU, RAM, disks, battery and uptime.", self.system_health),
             Tool("temperatures", "CPU/system temperatures if available.", self.temperatures),
             Tool("disk_health", "SMART / disk health status.", self.disk_health),
@@ -293,6 +316,44 @@ class Registry:
 
     def focus_timer(self, action: str | None = None, minutes: int | None = None) -> ToolResult:
         return ToolResult(*self.prod.focus(action, minutes))
+
+    # ---- expenses, journal, preparation tracker -----------------------------------------------------
+
+    def add_expense(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.add_expense(text))
+
+    def expense_summary(self, text: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.expense_summary(text or ""))
+
+    def list_expenses(self, text: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.list_expenses(text or ""))
+
+    def delete_expense(self, id: int) -> ToolResult:  # noqa: A002 - the tool parameter is called "id"
+        return ToolResult(*self.prod.delete_expense(id))
+
+    def add_journal(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.add_journal(text))
+
+    def read_journal(self, text: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.read_journal(text or ""))
+
+    def prep_add_goal(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.prep_add_goal(text))
+
+    def prep_add_topics(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.prep_add_topics(text))
+
+    def prep_log(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.prep_log(text))
+
+    def prep_mark(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.prep_mark(text))
+
+    def prep_status(self, text: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.prep_status(text or ""))
+
+    def prep_next(self, text: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.prep_next(text or ""))
 
     # ---- health / system -----------------------------------------------------------------------
 

@@ -67,3 +67,30 @@ def test_python_dash_m_entrypoint_runs(tmp_path):
                           capture_output=True, text=True, timeout=60)
     assert proc.returncode == 0
     assert "veda" in proc.stdout
+
+
+def test_autostart_writes_removes_and_reports(tmp_path):
+    from veda import autostart, main
+
+    root = tmp_path / "VEDA"
+    (root / "scripts").mkdir(parents=True)
+    (root / "scripts" / "VEDA.vbs").write_text("x")
+    folder, out = tmp_path / "Startup", []
+    assert main.run_autostart("status", root, folder, out.append) == 0 and "off" in out[-1]
+    assert main.run_autostart("on", root, folder, out.append) == 0 and "15 seconds" in out[-1]
+    text = (folder / autostart.LAUNCHER).read_text(encoding="utf-8")
+    assert "WScript.Sleep 15000" in text and str(root / "scripts" / "VEDA.vbs") in text and ", 0, False" in text
+    assert main.run_autostart("on", root, folder, out.append) == 0  # turning it on twice is harmless
+    assert main.run_autostart("status", root, folder, out.append) == 0 and "ON" in out[-1]
+    assert main.run_autostart("off", root, folder, out.append) == 0 and "turned off" in out[-1]
+    assert main.run_autostart("off", root, folder, out.append) == 0 and "was not on" in out[-1]
+    assert main.run_autostart("on", tmp_path / "nowhere", folder, out.append) == 1 and "FAIL" in out[-1]
+
+
+def test_autostart_folder_comes_from_appdata_and_is_required(tmp_path):
+    from veda import autostart
+
+    assert autostart.startup_dir({"APPDATA": str(tmp_path)}) == (
+        tmp_path / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup")
+    with pytest.raises(OSError, match="APPDATA"):
+        autostart.startup_dir({})

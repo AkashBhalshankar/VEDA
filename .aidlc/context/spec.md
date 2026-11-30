@@ -29,5 +29,5 @@ organizer. Plan source: `VEDA.md` Phase 6. Built in three slices (A, B, C), each
 - Acceptance: a scheduler in the server delivers due reminders and focus messages to the HUD (banner with Snooze /
   Dismiss) and by voice; the briefing card shows today's reminders and open to-dos; router rules and tools for all of it.
 
-## Slice B (next): expenses, journal, job tracker
+## Slice B: expenses, journal, preparation tracker (owner replaced the job tracker), start with Windows
 ## Slice C (after): clipboard history, vault, converters, download organizer, screen OCR

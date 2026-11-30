@@ -1,5 +1,19 @@
 # Changelog
 
+## Phase 6, slice B - Expenses, journal, preparation tracker; start with Windows (2026-11-30)
+- Start with Windows: `python -m veda autostart on` puts a small launcher in your Startup folder; VEDA starts 15 s
+  after you log in (tray, orb, boot greeting). `autostart off` removes it, `autostart status` shows it.
+- Preparation tracker (instead of the job tracker, by request): goals with an optional date ("start preparing for
+  the GATE exam by 15 March"), topics ("add topics transformers, RAG and agents to GATE"), study time ("I studied
+  transformers for 45 minutes", "log 2 hours on system design"), progress ("mark transformers as learned", "I
+  revised transformers"), "how is my preparation going" (percent, days left, hours this week, study streak) and
+  "what should I study next". The briefing card shows each goal's progress and your streak.
+- Expenses ("spent 200 on lunch", "I paid 1,200 for rent yesterday") with automatic categories, "how much did I
+  spend this month / on food", "show my expenses", "delete expense 3". Amounts are spoken as rupees.
+- Journal ("journal: today was productive", "dear diary ...", "read my journal", "what did I write yesterday").
+- "Mark X as done" also works for preparation topics when no to-do matches.
+- Database schema v3 (automatic upgrade): `journal`, `prep_goals`, `prep_topics`, `prep_log`.
+
 ## Phase 6, slice A - Reminders, notes, to-dos, focus timer (2026-11-30)
 - "Remind me at 5 pm to call the bank", "in 20 minutes", "tomorrow at 9", "every Monday at 8", "set a timer for
   10 minutes", "wake me up at 7". Plain-English times (`veda/productivity/timeparse.py`); a bare "at 5" means

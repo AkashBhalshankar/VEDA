@@ -34,9 +34,10 @@ _WEEKDAY = re.compile(r"\b(?:(?P<pre>next|this|on|coming)\s+)?(?P<d>monday|tuesd
                       r"saturday|sunday|mon|tues|tue|wed|thurs|thur|thu|fri|sat|sun)\b", _I)
 WEEKDAY_WORDS = re.compile(r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(rs?)?|"
                            r"fri|sat|sun)\b", _I)
-_DATE1 = re.compile(r"\bon\s+(?:the\s+)?(?P<d>\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+(?P<m>[a-z]{3,9})\b", _I)
-_DATE2 = re.compile(r"\b(?:on\s+)?(?P<m>january|february|march|april|may|june|july|august|september|october|"
-                    r"november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\s+(?P<d>\d{1,2})"
+_DATE1 = re.compile(r"\b(?:(?:on|by|before|until|till)\s+)?(?:the\s+)?(?P<d>\d{1,2})(?:st|nd|rd|th)?(?:\s+of)?\s+"
+                    r"(?P<m>[a-z]{3,9})\b", _I)
+_DATE2 = re.compile(r"\b(?:(?:on|by|before|until|till)\s+)?(?P<m>january|february|march|april|may|june|july|august|"
+                    r"september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\s+(?P<d>\d{1,2})"
                     r"(?:st|nd|rd|th)?\b", _I)
 _EVERY_DAY = re.compile(r"\bevery\s+(?P<d>monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b", _I)
 _EVERY = re.compile(r"\b(?:every\s+(?P<e>day|morning|evening|night|afternoon|week|weekdays?|month)|"

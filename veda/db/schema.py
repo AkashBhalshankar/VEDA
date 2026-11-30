@@ -1,6 +1,6 @@
 """SQLite schema (VEDA.md section 11). To change it: bump SCHEMA_VERSION and add a step to MIGRATIONS."""
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 MIGRATIONS = {
     1: """
@@ -36,9 +36,25 @@ MIGRATIONS = {
         completed INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS idx_reminders_due ON reminders(done, remind_at);
     """,
+    3: """
+    CREATE TABLE IF NOT EXISTS journal (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, text TEXT NOT NULL, mood TEXT);
+    CREATE TABLE IF NOT EXISTS prep_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, due TEXT,
+        created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS prep_topics (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, goal_id INTEGER NOT NULL REFERENCES prep_goals(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'todo', revisions INTEGER NOT NULL DEFAULT 0,
+        last_studied TEXT, UNIQUE(goal_id, name));
+    CREATE TABLE IF NOT EXISTS prep_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, goal_id INTEGER, topic_id INTEGER,
+        minutes INTEGER NOT NULL, note TEXT);
+    CREATE INDEX IF NOT EXISTS idx_prep_log_ts ON prep_log(ts);
+    CREATE INDEX IF NOT EXISTS idx_expenses_ts ON expenses(ts);
+    """,
 }
 
 TABLES = (
     "settings", "action_log", "notes", "todos", "reminders", "expenses", "jobs", "projects", "health_history",
-    "focus_sessions",
+    "focus_sessions", "journal", "prep_goals", "prep_topics", "prep_log",
 )

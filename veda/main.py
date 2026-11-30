@@ -35,6 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
     index = sub.add_parser("index", help="build or update the file search index (read-only)")
     index.add_argument("path", nargs="?", help="one folder to index (default: rag.roots in veda.yaml)")
     index.add_argument("--force", action="store_true", help="re-read every file, even unchanged ones")
+    auto = sub.add_parser("autostart", help="start VEDA automatically when you log in to Windows")
+    auto.add_argument("action", choices=["on", "off", "status"])
     find = sub.add_parser("find", help="search your files in plain words")
     find.add_argument("query", nargs="+", help="e.g. find the invoice from March")
     return parser
@@ -150,6 +152,28 @@ def run_index(cfg: dict, path: str | None = None, force: bool = False, rag=None,
     return 1 if st["error"] else 0
 
 
+def run_autostart(action: str, root=None, folder=None, out=safe_print) -> int:
+    """`veda autostart on|off|status`: a launcher in the Windows Startup folder."""
+    from pathlib import Path
+
+    from veda import autostart
+
+    root = root or Path(__file__).resolve().parents[1]
+    try:
+        if action == "on":
+            path = autostart.enable(root, folder)
+            out(f"VEDA will start {autostart.DELAY_MS // 1000} seconds after you log in. ({path})")
+        elif action == "off":
+            out("Autostart turned off." if autostart.disable(folder) else "Autostart was not on.")
+        else:
+            on, path = autostart.status(folder)
+            out(f"Autostart is {'ON' if on else 'off'} ({path}).")
+    except OSError as exc:
+        out(f"[FAIL] autostart: {exc}")
+        return 1
+    return 0
+
+
 def run_chat(cfg: dict, once: str | None, assistant=None, read=input) -> int:
     """Terminal chat. In --once mode a pending proposal from an earlier run can be approved with 'yes'."""
     from veda.agent.assistant import Session
@@ -241,6 +265,8 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(cfg)
     if args.command == "chat":
         return run_chat(cfg, args.once)
+    if args.command == "autostart":
+        return run_autostart(args.action)
     if args.command == "index":
         return run_index(cfg, args.path, args.force)
     if args.command == "find":

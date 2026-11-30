@@ -358,7 +358,7 @@ def test_briefing_summary_counts(prod):
     prod.set_reminder("remind me tomorrow to submit")
     prod.add_todo("buy milk")
     prod.add_note("a note")
-    assert prod.summary() == {"reminders_today": 1, "todos_open": 1, "notes": 1}
+    assert prod.summary() == {"reminders_today": 1, "todos_open": 1, "notes": 1, "prep": []}
 
 
 @pytest.mark.parametrize("text,name,args", [

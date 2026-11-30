@@ -72,6 +72,14 @@ Say or type: "remind me at 5 pm to call the bank", "remind me every weekday at 8
 10 minutes", "take a note: parked on level 2", "add buy milk to my to-do list", "what's on my to-do list",
 "mark buy milk as done", "start a pomodoro". Reminders pop up on the HUD and are spoken while VEDA is running.
 
+## Preparation tracker, expenses, journal
+"Start preparing for the GATE exam by 15 March", "add topics algebra, calculus and probability", "I studied algebra
+for 45 minutes", "mark calculus as learned", "how is my preparation going", "what should I study next". Also:
+"spent 200 on lunch", "how much did I spend this month", "journal: ...", "read my journal".
+
+## Start with Windows
+`python -m veda autostart on` (turn off with `autostart off`): VEDA starts 15 seconds after you log in.
+
 ## Find your files
 ```powershell
 ollama pull nomic-embed-text                  # once (~270 MB, stored where your Ollama models are)

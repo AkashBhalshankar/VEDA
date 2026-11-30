@@ -6,7 +6,10 @@ import re
 from datetime import datetime
 from typing import Any
 
+from veda.productivity.ledger import Expenses, Journal
+from veda.productivity.more import MoreActions
 from veda.productivity.pomodoro import Pomodoro
+from veda.productivity.prep import Prep
 from veda.productivity.store import Notes, Reminders, Todos
 from veda.productivity.timeparse import describe, parse_when
 
@@ -27,7 +30,7 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip(" ,.;:-")
 
 
-class Productivity:
+class Productivity(MoreActions):
     """Owns the stores and the focus timer; one instance is shared by the tools and the scheduler."""
 
     def __init__(self, cfg: dict, clock=None):
@@ -35,6 +38,7 @@ class Productivity:
         kw = {"clock": clock} if clock else {}
         self.reminders, self.notes, self.todos = Reminders(path, **kw), Notes(path, **kw), Todos(path, **kw)
         self.pomodoro = Pomodoro(path)
+        self.expenses, self.journal, self.prep = Expenses(path, **kw), Journal(path, **kw), Prep(path, **kw)
         self.cfg = cfg
         self.last_reminder_id: int | None = None
         self.now = clock or datetime.now
@@ -149,6 +153,8 @@ class Productivity:
                 return "That matches " + ", ".join(f"#{h['id']} {h['text']}" for h in hits[:4]) + \
                        ". Say the number to pick one.", hits
             row = self.todos.complete(hits[0]["id"]) if hits else None
+        if row is None and not digits and self.prep.match_topic(target):  # "mark transformers as done" is a topic
+            return self.prep_mark(target)
         if row is None:
             return "I don't see an open to-do like that. Say 'show my to-do list' to see them.", None
         left = len(self.todos.open())
@@ -182,4 +188,4 @@ class Productivity:
         now = self.now()
         due_today = [r for r in self.reminders.upcoming(50) if r["at"].date() == now.date()]
         return {"reminders_today": len(due_today), "todos_open": len(self.todos.open()),
-                "notes": self.notes.count()}
+                "notes": self.notes.count(), "prep": self.prep_summary()}
