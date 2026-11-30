@@ -107,6 +107,14 @@ rag:                          # file search ("find the invoice from March")
   exclude_names: []                         # extra file-name patterns to never index, e.g. ["*tax*"]
   top_k: 5
 
+clipboard:                    # "what did I copy?" (text only, kept locally for a few days)
+  enabled: true               # false = nothing is recorded
+  keep_days: 7
+  skip_secrets: true          # password / API-key looking text and password-manager copies are never recorded
+
+organizer:                    # "organize my downloads": a dry run first, nothing is deleted, "undo that" puts files back
+  min_age_hours: 2            # newer files are left alone (still downloading)
+
 alerts:                       # proactive alerts on the HUD
   disk_percent: 85
   ram_percent: 85

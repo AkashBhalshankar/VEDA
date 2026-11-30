@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from veda.tools import convert as conv
+
 
 @dataclass
 class Intent:
@@ -44,6 +46,26 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("set_reminder", re.compile(
         r"\bremind me\b|\bset (a |an |the )?(reminder|alarm|timer)\b|\bwake me up\b|^\W*(timer|reminder)\b|"
         r"\bstart (a |the )?timer\b", _I)),
+    # clipboard, screen, downloads organizer
+    ("clipboard_clear", re.compile(r"\b(clear|delete|forget|erase|wipe)\b.*\bclipboard\b", _I)),
+    ("clipboard_copy", re.compile(
+        r"\b(copy|put|paste)\b.*\b(item|number|again|back|one)\b.*\b(clipboard|again|back)\b|"
+        r"\b(copy|put)\b.*\b(that|it|item \d+)\b.*\b(again|back)\b|"
+        r"\bpaste\b.*\b(last|previous|second|third|\d+)\b", _I)),
+    ("clipboard_history", re.compile(
+        r"\bclipboard( history)?\b|\bwhat did i (just )?copy\b|\bwhat have i copied\b|\brecently copied\b", _I)),
+    ("read_screen", re.compile(
+        r"\b(read|ocr|scan|capture|grab)\b.*\b(my |the )?(screen|screenshot|display)\b|"
+        r"\bwhat'?s on (my |the )?screen\b|\bwhat does (my |the )?screen say\b|"
+        r"\bcopy (the )?text (from|on) (my |the )?screen\b", _I)),
+    ("organize_downloads", re.compile(
+        r"\b(organi[sz]e|sort|tidy|arrange|clean up|group)\b.*\bdownloads?\b|"
+        r"\bdownloads?\b.*\b(organi[sz]e|sort|tidy)\b", _I)),
+    ("convert_units", re.compile(
+        r"\bconvert\b|\bhow many\b.+\b(in|per|to)\b|\d\s*[a-z°/²]+\s+(to|in|into)\s+[a-z°/²]+", _I)),
+    ("calculate", re.compile(
+        r"^\W*(please\s+)?(can you\s+)?(calculate|compute|work out|evaluate|what is|what's|whats|how much is|solve)\b"
+        r"|^\W*[\d(][\d\s.,+\-*/%()^x×÷]*[\d)]\W*$|\bpercent of\b|\d+\s*%\s*of\b", _I)),
     # preparation tracker
     ("prep_add_topics", re.compile(r"\badd\b.*\b(topics?|chapters?|subjects?|units?)\b", _I)),
     ("prep_next", re.compile(
@@ -87,6 +109,9 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("add_note", re.compile(
         r"^\W*(please\s+)?((take|make|add|write|jot)( down)?( a| me a)? note|note( down)?\b\s*(that|:)|"
         r"write down|jot down|remember that)\b", _I)),
+    ("vault_info", re.compile(
+        r"\b(vault|password manager)\b|\b(save|store|remember|keep|add)\b.*\b(my )?\w+ password\b|"
+        r"\bwhat('s| is) my \w+ password\b", _I)),
     ("delete_todo", re.compile(r"\b(delete|remove|drop)\b.*\b(to-?do|task)\b", _I)),
     ("finish_todo", re.compile(
         r"\bmark\b.*\b(done|complete[d]?|finished)\b|\b(tick|check|cross) off\b|"
@@ -174,6 +199,14 @@ def route(text: str) -> Intent | None:
             days = _DAYS_RE.search(text)
             if days:
                 args["days"] = int(days.group(1))
+        if name == "convert_units" and conv.parse_conversion(text) is None:
+            continue  # "how many files..." is not a unit question: let later rules (or the LLM) have it
+        if name == "calculate" and conv.calculate(text) is None:
+            continue
+        if name in ("convert_units", "calculate", "clipboard_history", "clipboard_copy"):
+            args["text"] = text
+        if name == "read_screen" and re.search(r"\bcopy\b", text, _I):
+            args["to_clipboard"] = True
         if name in ("add_expense", "expense_summary", "list_expenses", "add_journal", "read_journal", "prep_add_goal",
                     "prep_add_topics", "prep_log", "prep_mark", "prep_status", "prep_next"):
             args["text"] = text

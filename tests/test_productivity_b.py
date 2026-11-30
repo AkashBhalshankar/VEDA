@@ -251,7 +251,7 @@ def test_schema_upgrades_from_version_2(tmp_path):
         conn.execute("PRAGMA user_version = 2")
         conn.execute("INSERT INTO expenses(ts, amount, category, note) VALUES('2026-01-01 00:00:00', 5, 'food', 'x')")
         conn.commit()
-    assert db.init_db(path) == db.SCHEMA_VERSION == 3
+    assert db.init_db(path) == db.SCHEMA_VERSION >= 3
     with closing(db.connect(path)) as conn:
         for table in ("journal", "prep_goals", "prep_topics", "prep_log"):
             conn.execute(f"SELECT * FROM {table}").fetchall()

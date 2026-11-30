@@ -104,9 +104,13 @@ class Ocr:
         return self._engine is not None
 
     def read(self, path: Path) -> str:
+        return self.read_array(str(path))
+
+    def read_array(self, image) -> str:
+        """Text in an image file path or a numpy array (reading order, one line per text box)."""
         if not self.available:
             return ""
-        result, _ = self._engine(str(path))
+        result, _ = self._engine(image)
         return "\n".join(line[1] for line in (result or []))
 
 

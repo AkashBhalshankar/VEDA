@@ -41,7 +41,7 @@ class Proposal:
     """A dry run waiting for approval."""
 
     id: int | None
-    kind: str  # "trash" | "kill"
+    kind: str  # "trash" | "kill" | "move"
     status: str  # proposed | refused | empty | applied | partial | failed | rejected | expired | undone ...
     reason: str
     items: list[dict] = field(default_factory=list)
@@ -62,6 +62,22 @@ class Proposal:
                 return f"Can't end that process: {why}."
             item = self.items[0]
             return f"End process {item['name']} (PID {item['pid']})? Say 'yes, do it' to confirm."
+        if self.kind == "move":
+            if self.status == "empty":
+                return "Nothing to organize."
+            by_folder: dict[str, int] = {}
+            for i in self.items:
+                folder = Path(i["dest"]).parent.name
+                by_folder[folder] = by_folder.get(folder, 0) + 1
+            lines = [f"Dry run: move {self.count} files ({human_size(self.total_bytes)}) into folders: "
+                     + ", ".join(f"{k} ({v})" for k, v in sorted(by_folder.items())) + "."]
+            lines += [f"  {Path(i['path']).name}  ->  {Path(i['dest']).parent.name}" for i in self.items[:preview]]
+            if self.count > preview:
+                lines.append(f"  ... and {self.count - preview} more")
+            if self.skipped:
+                lines.append(f"  ({len(self.skipped)} left where they are)")
+            lines.append("Nothing is deleted. Say 'yes, do it' to proceed, 'undo that' to put them back.")
+            return "\n".join(lines)
         if self.status == "empty":
             return f"Nothing to clean ({len(self.skipped)} skipped)." if self.skipped else "Nothing to clean."
         if self.status == "refused":
@@ -184,6 +200,47 @@ class Safety:
                  len(skipped), status)
         return prop
 
+    def propose_move(self, moves: Iterable[tuple[str | os.PathLike, str | os.PathLike]],
+                     reason: str = "organize") -> Proposal:
+        """Dry run for moving files to new places (never overwrites, never deletes). Touches nothing."""
+        items, skipped, seen = [], [], set()
+        for src_raw, dest_raw in moves:
+            src, dest = Path(os.path.abspath(src_raw)), Path(os.path.abspath(dest_raw))
+            key = os.path.normcase(str(src))
+            if key in seen:
+                continue
+            seen.add(key)
+            try:
+                why = self.check_move(src, dest)
+                if why is None:
+                    items.append({"path": str(src), "dest": str(dest), "size": src.stat().st_size})
+            except OSError as exc:
+                why = f"unreadable ({exc.strerror or exc})"
+            if why:
+                skipped.append({"path": str(src), "reason": why})
+        total = sum(i["size"] for i in items)
+        status = "proposed" if items else "empty"
+        if len(items) > int(self.opts["max_files_per_apply"]):
+            status = "refused"
+        prop = Proposal(None, "move", status, reason, items, skipped, total, False, self.clock())
+        if status == "proposed":
+            prop.id = self._insert(prop)
+        log.info("proposed move #%s: %d files, %d skipped (%s)", prop.id, len(items), len(skipped), status)
+        return prop
+
+    def check_move(self, src: Path, dest: Path) -> str | None:
+        """Why this file may not be moved there, or None."""
+        if src.is_symlink() or not src.is_file():
+            return "missing, not a file or a link"
+        why = self.guard.check(src) or self.guard.check(dest.parent)
+        if why:
+            return why
+        if dest.exists():
+            return "something with that name is already there"
+        if os.path.normcase(str(src.parent.anchor)) != os.path.normcase(str(dest.parent.anchor)):
+            return "different drive"
+        return None
+
     def propose_kill(self, pid: int) -> Proposal:
         """Dry run for ending a process."""
         info = self.processes.info(int(pid))
@@ -215,13 +272,24 @@ class Safety:
         if prop.needs_second_confirm and not second_confirm:
             return Outcome(False, f"Large job: {prop.count} files, {human_size(prop.total_bytes)}. "
                                   "Say 'confirm again' to proceed.", action_id, needs_second_confirm=True)
-        done, failed = self._apply_kill(prop) if prop.kind == "kill" else self._apply_trash(prop)
+        apply = {"kill": self._apply_kill, "move": self._apply_move}.get(prop.kind, self._apply_trash)
+        done, failed = apply(prop)
         status = "applied" if not failed else "partial" if done else "failed"
-        undo = {"op": "restore", "items": done} if prop.kind == "trash" and done else None
+        undo = None
+        if prop.kind == "trash" and done:
+            undo = {"op": "restore", "items": done}
+        elif prop.kind == "move" and done:
+            undo = {"op": "move_back", "items": done}
         self._update(action_id, status=status, result={"done": done, "failed": failed}, undo=undo)
         log.info("applied #%s (%s): %d done, %d failed", action_id, prop.kind, len(done), len(failed))
         if prop.kind == "kill":
             msg = f"Ended {prop.items[0]['name']}." if done else f"Couldn't end it: {failed[0]['reason']}."
+        elif prop.kind == "move":
+            msg = f"Moved {len(done)} files into folders."
+            if failed:
+                msg += f" {len(failed)} could not be moved."
+            if done:
+                msg += " Say 'undo that' to put them back."
         else:
             msg = f"Moved {len(done)} files ({human_size(sum(d['size'] for d in done))}) to the Recycle Bin."
             unverified = sum(1 for d in done if not d.get("verified", True))
@@ -258,6 +326,33 @@ class Safety:
             # Kept in the undo list even if unverified: the entry may appear late and undo can still restore it.
             done.append({"path": item["path"], "size": item["size"], "deleted_after": before, "verified": verified})
         return done, failed
+
+    def _apply_move(self, prop: Proposal) -> tuple[list[dict], list[dict]]:
+        """Move each file; a file that changed since the dry run, or whose new name is taken, stays put."""
+        done, failed = [], []
+        for item in prop.items:
+            src, dest = Path(item["path"]), Path(item["dest"])
+            why = self.check_move(src, dest)
+            if why:
+                failed.append({"path": item["path"], "reason": why})
+                continue
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                os.rename(src, dest)  # same drive, and fails (never overwrites) if the name appeared meanwhile
+                done.append({"path": item["path"], "dest": item["dest"], "size": item["size"]})
+            except OSError as exc:
+                failed.append({"path": item["path"], "reason": exc.strerror or str(exc)})
+        return done, failed
+
+    @staticmethod
+    def _move_back(item: dict) -> None:
+        src, dest = Path(item["path"]), Path(item["dest"])
+        if not dest.is_file():
+            raise OSError("the moved file is no longer there")
+        if src.exists():
+            raise OSError("something else is now at the original place")
+        src.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(dest, src)
 
     def _wait_for_bin_entry(self, path: Path, before: float) -> bool:
         """The bin's $I record can appear a moment after the move returns; poll briefly."""
@@ -303,7 +398,10 @@ class Safety:
         restored, failed = [], []
         for item in undo["items"]:
             try:
-                self.recycle.restore(item["path"], item["deleted_after"])
+                if undo["op"] == "move_back":
+                    self._move_back(item)
+                else:
+                    self.recycle.restore(item["path"], item["deleted_after"])
                 restored.append(item)
             except (RestoreError, OSError) as exc:
                 failed.append({"path": item["path"], "reason": str(exc)})
@@ -312,7 +410,7 @@ class Safety:
         result["undo"] = {"restored": len(restored), "failed": failed}
         self._update(row["id"], status=status, result=result)
         log.info("undo #%s: %d restored, %d failed", row["id"], len(restored), len(failed))
-        msg = f"Restored {len(restored)} files."
+        msg = f"Put back {len(restored)} files." if undo["op"] == "move_back" else f"Restored {len(restored)} files."
         if failed:
             msg += f" {len(failed)} could not be restored."
         return Outcome(bool(restored), msg, row["id"], restored, failed)

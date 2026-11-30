@@ -77,6 +77,11 @@ Say or type: "remind me at 5 pm to call the bank", "remind me every weekday at 8
 for 45 minutes", "mark calculus as learned", "how is my preparation going", "what should I study next". Also:
 "spent 200 on lunch", "how much did I spend this month", "journal: ...", "read my journal".
 
+## Clipboard, converters, downloads, screen, vault
+"What did I copy", "copy item 2 again", "convert 5 km to miles", "what is 15 percent of 2400", "organize my
+downloads" (dry run first; "undo that" puts files back), "read my screen". Passwords: `python -m veda vault init`,
+then `vault add github` / `vault get github` (typed passphrase, secret copied for 20 seconds, never spoken or logged).
+
 ## Start with Windows
 `python -m veda autostart on` (turn off with `autostart off`): VEDA starts 15 seconds after you log in.
 

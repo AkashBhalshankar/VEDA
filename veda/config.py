@@ -73,6 +73,17 @@ DEFAULTS: dict[str, Any] = {
         "candidates": 40,
         "min_similarity": 0.55,                 # measured with nomic-embed-text: related 0.6-0.8, unrelated 0.4-0.55
     },
+    "clipboard": {
+        "enabled": True,          # remember copied text locally ("what did I copy?"); turn off to stop recording
+        "keep_days": 7,
+        "max_items": 200,
+        "max_chars": 4000,
+        "skip_secrets": True,     # never record password / API-key looking text, or anything a password manager copied
+    },
+    "organizer": {
+        "min_age_hours": 2,       # files newer than this are still being downloaded or used: left alone
+        "folders": {},            # empty = built-in types (Documents, Images, Videos, Music, Archives, ...)
+    },
     "alerts": {"disk_percent": 85, "ram_percent": 85, "cpu_percent": 90, "temp_c": 85, "battery_percent": 15},
     "hud": {
         "interval_sec": 2,
@@ -119,7 +130,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api", "voice", "rag", "alerts", "hud")
+             "api", "voice", "rag", "clipboard", "organizer", "alerts", "hud")
 
 
 class ConfigError(Exception):

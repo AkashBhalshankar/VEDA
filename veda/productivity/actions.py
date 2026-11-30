@@ -6,6 +6,8 @@ import re
 from datetime import datetime
 from typing import Any
 
+from veda.productivity.clip import ClipboardHistory
+from veda.productivity.extras import ExtraActions
 from veda.productivity.ledger import Expenses, Journal
 from veda.productivity.more import MoreActions
 from veda.productivity.pomodoro import Pomodoro
@@ -30,14 +32,16 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip(" ,.;:-")
 
 
-class Productivity(MoreActions):
+class Productivity(MoreActions, ExtraActions):
     """Owns the stores and the focus timer; one instance is shared by the tools and the scheduler."""
 
-    def __init__(self, cfg: dict, clock=None):
+    def __init__(self, cfg: dict, clock=None, clipboard=None):
         path = cfg["paths"]["db_file"]
         kw = {"clock": clock} if clock else {}
         self.reminders, self.notes, self.todos = Reminders(path, **kw), Notes(path, **kw), Todos(path, **kw)
         self.pomodoro = Pomodoro(path)
+        self.clips = ClipboardHistory(path, cfg.get("clipboard") or {}, **kw)
+        self.clipboard = clipboard  # the Windows clipboard, opened on first use
         self.expenses, self.journal, self.prep = Expenses(path, **kw), Journal(path, **kw), Prep(path, **kw)
         self.cfg = cfg
         self.last_reminder_id: int | None = None

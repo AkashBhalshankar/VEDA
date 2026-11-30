@@ -30,4 +30,4 @@ organizer. Plan source: `VEDA.md` Phase 6. Built in three slices (A, B, C), each
   Dismiss) and by voice; the briefing card shows today's reminders and open to-dos; router rules and tools for all of it.
 
 ## Slice B: expenses, journal, preparation tracker (owner replaced the job tracker), start with Windows
-## Slice C (after): clipboard history, vault, converters, download organizer, screen OCR
+## Slice C: clipboard history, encrypted vault (terminal), converters + calculator, download organizer (safe move), screen OCR

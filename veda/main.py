@@ -6,6 +6,7 @@ import argparse
 import logging
 import sys
 import time
+from pathlib import Path
 
 from veda import __version__
 from veda.config import ConfigError, load_config
@@ -37,6 +38,9 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument("--force", action="store_true", help="re-read every file, even unchanged ones")
     auto = sub.add_parser("autostart", help="start VEDA automatically when you log in to Windows")
     auto.add_argument("action", choices=["on", "off", "status"])
+    vault = sub.add_parser("vault", help="encrypted password vault (typed passphrase; never spoken)")
+    vault.add_argument("action", choices=["init", "add", "get", "list", "delete", "passwd"])
+    vault.add_argument("name", nargs="?", help="entry name, e.g. github")
     find = sub.add_parser("find", help="search your files in plain words")
     find.add_argument("query", nargs="+", help="e.g. find the invoice from March")
     return parser
@@ -125,7 +129,6 @@ def make_assistant(cfg: dict):
 def run_index(cfg: dict, path: str | None = None, force: bool = False, rag=None, sleep=time.sleep,
               out=safe_print) -> int:
     """Build / update the file index in the foreground, printing progress."""
-    from pathlib import Path
 
     from veda.rag.service import RagService
 
@@ -152,9 +155,89 @@ def run_index(cfg: dict, path: str | None = None, force: bool = False, rag=None,
     return 1 if st["error"] else 0
 
 
+def run_vault(cfg: dict, action: str, name: str | None = None, vault=None, ask=None, ask_secret=None, clipboard=None,
+              sleep=time.sleep, out=safe_print, clear_after: float = 20.0) -> int:
+    """`veda vault init|add|get|list|delete|passwd`. Passphrases and secrets are typed hidden, never echoed."""
+    import getpass
+
+    from veda.vault import Vault, VaultError
+
+    vault = vault or Vault(Path(cfg["paths"]["data_dir"]) / "vault.dat")
+    ask = ask or input
+    ask_secret = ask_secret or getpass.getpass
+    try:
+        if action == "init":
+            first = ask_secret("Choose a vault passphrase (8+ characters; if you forget it nothing can recover it): ")
+            if first != ask_secret("Type it again: "):
+                out("The two passphrases differ. Nothing was created.")
+                return 1
+            vault.create(first)
+            out(f"Vault created: {vault.path}")
+            return 0
+        if not vault.exists():
+            out("There is no vault yet. Create one with: python -m veda vault init")
+            return 1
+        vault.unlock(ask_secret("Vault passphrase: "))
+        if action == "list":
+            names = vault.names()
+            out("\n".join(names) if names else "The vault is empty.")
+        elif action == "add":
+            entry = name or ask("Name (e.g. github): ").strip()
+            existed = entry.lower() in (n.lower() for n in vault.names())
+            if existed and ask(f"'{entry}' exists. Replace it? (y/N) ").strip().lower() != "y":
+                out("Left unchanged.")
+                return 0
+            username = ask("Username (optional): ").strip()
+            secret = ask_secret("Secret (hidden): ")
+            vault.set(entry, secret, username, ask("Note (optional): ").strip())
+            out(f"Saved '{entry}'.")
+        elif action == "get":
+            if not name:
+                out("Which entry? python -m veda vault get <name>")
+                return 1
+            item = vault.get(name)
+            if item["username"]:
+                out(f"Username: {item['username']}")
+            if item["note"]:
+                out(f"Note: {item['note']}")
+            clip = clipboard or _clipboard()
+            if clip.set_text(item["secret"]):
+                out(f"The secret is on your clipboard and will be cleared in {int(clear_after)} seconds.")
+                sleep(clear_after)
+                if clip.get_text() == item["secret"]:
+                    clip.set_text("")
+                    out("Clipboard cleared.")
+            else:
+                out("Could not use the clipboard; nothing was shown on screen.")
+        elif action == "delete":
+            if not name:
+                out("Which entry? python -m veda vault delete <name>")
+                return 1
+            out(f"Deleted '{name}'." if vault.delete(name) else f"No entry called '{name}'.")
+        elif action == "passwd":
+            new = ask_secret("New passphrase: ")
+            if new != ask_secret("Type it again: "):
+                out("The two passphrases differ. Nothing was changed.")
+                return 1
+            vault.change_passphrase(new)
+            out("Passphrase changed.")
+    except KeyError:
+        out(f"No entry called '{name}'.")
+        return 1
+    except VaultError as exc:
+        out(f"[FAIL] vault: {exc}")
+        return 1
+    return 0
+
+
+def _clipboard():
+    from veda.productivity.clip import WinClipboard
+
+    return WinClipboard()
+
+
 def run_autostart(action: str, root=None, folder=None, out=safe_print) -> int:
     """`veda autostart on|off|status`: a launcher in the Windows Startup folder."""
-    from pathlib import Path
 
     from veda import autostart
 
@@ -227,6 +310,14 @@ def build_server(cfg: dict, voice: bool, assistant=None, voice_deps: dict | None
         box["speaker"].speak(text, "en")
 
     app.state.scheduler = Scheduler(prod.reminders, prod.pomodoro, Notifier(hub, cfg, prod, speak))
+    app.state.clipboard = None
+    if cfg["clipboard"].get("enabled", True):
+        from veda.productivity.clip import ClipboardMonitor
+
+        try:
+            app.state.clipboard = ClipboardMonitor(prod.clips, prod._backend())
+        except Exception as exc:  # not Windows / no clipboard access: history just stays empty
+            log.warning("clipboard history unavailable: %s", exc)
     return app, service
 
 
@@ -241,6 +332,8 @@ def run_serve(cfg: dict, voice: bool = False) -> int:
     if service:
         service.start()
     app.state.scheduler.start()
+    if app.state.clipboard:
+        app.state.clipboard.start()
     safe_print(f"VEDA HUD: http://127.0.0.1:{port}/hud/   chat: http://127.0.0.1:{port}/  (Ctrl+C to stop)")
     if service:
         safe_print(f"Voice: hold {cfg['hotkeys']['push_to_talk']} and speak.")
@@ -265,6 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(cfg)
     if args.command == "chat":
         return run_chat(cfg, args.once)
+    if args.command == "vault":
+        return run_vault(cfg, args.action, args.name)
     if args.command == "autostart":
         return run_autostart(args.action)
     if args.command == "index":

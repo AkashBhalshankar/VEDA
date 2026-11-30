@@ -18,6 +18,7 @@ from veda.productivity.actions import Productivity
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
 from veda.tools import files, health, system
+from veda.tools.organize import plan_moves
 
 log = logging.getLogger("veda.registry")
 MB = 1024**2
@@ -160,6 +161,21 @@ class Registry:
             Tool("prep_status", "Preparation progress: percent done, days left, hours this week, streak.",
                  self.prep_status, params={"text": (str, None, "optional goal name")}),
             Tool("prep_next", "What to study next.", self.prep_next, params={"text": (str, None, "optional goal")}),
+            Tool("clipboard_history", "What was copied recently (text), optionally matching some words.",
+                 self.clipboard_history, params={"text": (str, None, "optional words to look for")}),
+            Tool("clipboard_copy", "Put an earlier copied item back on the clipboard (1 = newest).",
+                 self.clipboard_copy, params={"text": (str, None, "which item, e.g. 'item 3' or 'the second one'")}),
+            Tool("clipboard_clear", "Forget the clipboard history.", self.clipboard_clear),
+            Tool("convert_units", "Convert units: length, weight, volume, temperature, speed, area, time, data.",
+                 self.convert_units, params={"text": (str, ..., "e.g. 'convert 5 km to miles'")}),
+            Tool("calculate", "Do arithmetic or percentages, e.g. '15 percent of 2400'.", self.calculate,
+                 params={"text": (str, ..., "the sum in words or symbols")}),
+            Tool("organize_downloads", "Propose sorting loose files in Downloads into type folders (needs approval; "
+                 "nothing is deleted; undo puts files back).", self.organize_downloads, kind="propose"),
+            Tool("read_screen", "Read the text on the screen with OCR (the screenshot is not saved).",
+                 self.read_screen, params={"to_clipboard": (bool, None, "also copy the text to the clipboard")}),
+            Tool("vault_info", "Explain how passwords are kept safe (they are never handled in chat or voice).",
+                 self.vault_info),
             Tool("system_health", "CPU, RAM, disks, battery and uptime.", self.system_health),
             Tool("temperatures", "CPU/system temperatures if available.", self.temperatures),
             Tool("disk_health", "SMART / disk health status.", self.disk_health),
@@ -354,6 +370,56 @@ class Registry:
 
     def prep_next(self, text: str | None = None) -> ToolResult:
         return ToolResult(*self.prod.prep_next(text or ""))
+
+    # ---- clipboard, converters, organizer, screen ---------------------------------------------------
+
+    def clipboard_history(self, text: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.clipboard_history(text or ""))
+
+    def clipboard_copy(self, text: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.clipboard_copy(text or ""))
+
+    def clipboard_clear(self) -> ToolResult:
+        return ToolResult(*self.prod.clipboard_clear())
+
+    def convert_units(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.convert_units(text))
+
+    def calculate(self, text: str) -> ToolResult:
+        reply, data = self.prod.calculate(text)
+        return ToolResult(reply if data is None else f"{text.strip().rstrip('?=. ')} = {reply}", data)
+
+    def organize_downloads(self) -> ToolResult:
+        root = Path(self.cfg["junk"]["downloads_dir"])
+        moves, left = plan_moves(root, self.cfg["organizer"])
+        prop = self.safety.propose_move(moves, "organize downloads")
+        if prop.status == "empty":
+            return ToolResult(f"Your Downloads folder is already tidy ({left} files left alone: newer than "
+                              f"{self.cfg['organizer']['min_age_hours']} h, or of an unknown type).", {"left": left})
+        return ToolResult(prop.summary(), None, prop)
+
+    def read_screen(self, to_clipboard: bool | None = None) -> ToolResult:
+        from veda.rag.extract import Ocr
+        from veda.tools.screen import read_screen
+
+        self._ocr = getattr(self, "_ocr", None) or Ocr()
+        try:
+            text = read_screen(self._ocr)
+        except Exception as exc:
+            return ToolResult(f"I couldn't read the screen: {exc}")
+        if not text:
+            return ToolResult("I can't see any text on the screen right now.")
+        note = ""
+        if to_clipboard:
+            note = " (copied to the clipboard)" if self.prod._backend().set_text(text) else " (couldn't copy it)"
+        shown = text if len(text) <= 700 else text[:700].rstrip() + " ..."
+        return ToolResult(f"Text on your screen{note}:\n{shown}", {"text": text})
+
+    def vault_info(self) -> ToolResult:
+        return ToolResult("I never handle passwords in chat or by voice, so they can't be spoken, logged or shown to "
+                          "the language model. Use the encrypted vault in a terminal: 'python -m veda vault init' "
+                          "once, then 'vault add <name>' and 'vault get <name>' (it copies the secret to your "
+                          "clipboard for 20 seconds). You type the passphrase there; it is never stored.")
 
     # ---- health / system -----------------------------------------------------------------------
 

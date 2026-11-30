@@ -1,5 +1,22 @@
 # Changelog
 
+## Phase 6, slice C - Clipboard, vault, converters, download organizer, screen text (2026-11-30)
+- Clipboard history: "what did I copy", "find the wifi code in my clipboard", "copy item 2 again", "clear my
+  clipboard history". Text only, kept locally for 7 days (200 items). Password-manager copies and password / API-key
+  looking text are never recorded (`clipboard.skip_secrets`); `clipboard.enabled: false` stops recording.
+- Converters and calculator, no LLM: "convert 5 km to miles", "what is 20 celsius in fahrenheit", "how many MB in
+  2 GB", "what is 15 percent of 2400", "12 * (3 + 4)", "square root of 81". Arithmetic only (no code is evaluated).
+- Download organizer: "organize my downloads" shows a dry run (which file goes to Documents, Images, Videos, Music,
+  Archives, Installers, Code), moves only after "yes, do it", never overwrites or deletes, skips files newer than
+  2 hours, partial downloads and Office lock files, and "undo that" puts everything back (new safe `move` action).
+- Screen text: "read my screen", "what's on my screen", "copy the text from my screen" (local OCR; the screenshot is
+  never saved; the first read takes ~12 s on this CPU).
+- Encrypted vault, terminal only: `python -m veda vault init | add | get | list | delete | passwd`. scrypt + Fernet
+  encryption, passphrase typed hidden and never stored, `get` copies the secret to the clipboard and clears it after
+  20 s. Asking VEDA to save a password in chat or by voice explains this instead: secrets are never spoken or logged.
+- New dependency: cryptography. Database schema v4 (automatic upgrade): `clipboard`.
+- Not built: screen recorder (needs heavy video tooling), voice-driven vault, currency conversion (needs internet).
+
 ## Phase 6, slice B - Expenses, journal, preparation tracker; start with Windows (2026-11-30)
 - Start with Windows: `python -m veda autostart on` puts a small launcher in your Startup folder; VEDA starts 15 s
   after you log in (tray, orb, boot greeting). `autostart off` removes it, `autostart status` shows it.
