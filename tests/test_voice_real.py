@@ -19,6 +19,7 @@ from veda.voice.pipeline import VoicePipeline
 
 REPO = Path(__file__).resolve().parents[1]
 REAL = load_config(REPO / "veda.yaml")
+REAL["voice"]["language"] = "auto"  # these tests cover language detection, whatever veda.yaml pins
 pytestmark = pytest.mark.skipif(check_voice_models(REAL).status != "ok", reason="voice models not installed")
 
 
