@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import path from "node:path";
 import lib from "../../electron/lib.cjs";
 
-const { isAllowedUrl, orbPosition, backendCommand, ORIGIN, WIDGET_SIZE } = lib;
+const { isAllowedUrl, isOpenableLink, orbPosition, clampOrb, companionLayout, backendCommand, ORIGIN, WIDGET_SIZE, ORB_SIZE } = lib;
 
 describe("electron shell helpers", () => {
   it("only allows the local VEDA backend", () => {
@@ -15,11 +15,37 @@ describe("electron shell helpers", () => {
     expect(isAllowedUrl("not a url")).toBe(false);
   });
 
-  it("puts the slim widget in the bottom-right corner of the work area", () => {
-    expect(WIDGET_SIZE).toEqual({ width: 250, height: 46 });
+  it("puts the round orb in the bottom-right corner of the work area", () => {
+    expect(WIDGET_SIZE).toEqual({ width: ORB_SIZE, height: ORB_SIZE });
+    expect(ORB_SIZE).toBe(88);
     expect(orbPosition({ x: 0, y: 0, width: 1920, height: 1040 }, 96, 24)).toEqual({ x: 1800, y: 920 });
-    expect(orbPosition({ x: 1920, y: 0, width: 1280, height: 720 })).toEqual({ x: 2926, y: 650 });
+    expect(orbPosition({ x: 1920, y: 0, width: 1280, height: 720 })).toEqual({ x: 3088, y: 608 });
     expect(orbPosition({ x: 0, y: 0, width: 1000, height: 800 }, { width: 200, height: 40 }, 10)).toEqual({ x: 790, y: 750 });
+  });
+
+  it("keeps the orb on screen and opens the panel toward the middle of the screen", () => {
+    const wa = { x: 0, y: 0, width: 1920, height: 1040 };
+    expect(clampOrb({ x: 5000, y: -50 }, wa)).toEqual({ x: 1832, y: 0 });
+    const closed = companionLayout({ orb: { x: 1764, y: 884 }, open: false }, wa);
+    expect(closed.bounds).toEqual({ x: 1764, y: 884, width: 88, height: 88 });
+    const br = companionLayout({ orb: { x: 1764, y: 884 }, open: true, panelHeight: 300 }, wa);
+    expect(br.anchor).toEqual({ x: "right", y: "bottom" });
+    expect(br.bounds).toEqual({ x: 1422, y: 578, width: 430, height: 394 });
+    expect(br.orbRect).toEqual({ x: 342, y: 306, width: 88, height: 88 }); // the orb has not moved on screen
+    expect(br.panelRect).toEqual({ x: 0, y: 0, width: 430, height: 300 });
+    const tl = companionLayout({ orb: { x: 50, y: 60 }, open: true, panelHeight: 300 }, wa);
+    expect(tl.anchor).toEqual({ x: "left", y: "top" });
+    expect(tl.bounds.x).toBe(50);
+    expect(tl.panelRect.y).toBe(94); // the panel is below the orb
+    expect(companionLayout({ orb: { x: 50, y: 60 }, open: true, panelHeight: 5000 }, wa).bounds.height).toBeLessThanOrEqual(1040);
+  });
+
+  it("opens only plain web links from cards", () => {
+    expect(isOpenableLink("https://www.youtube.com/results?search_query=x")).toBe(true);
+    expect(isOpenableLink("http://example.com")).toBe(true);
+    expect(isOpenableLink("file:///C:/Windows/system32/cmd.exe")).toBe(false);
+    expect(isOpenableLink("javascript:alert(1)")).toBe(false);
+    expect(isOpenableLink("ms-settings:")).toBe(false);
   });
 
   it("finds the project Python, overridable by env vars", () => {

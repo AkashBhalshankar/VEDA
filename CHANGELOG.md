@@ -1,5 +1,21 @@
 # Changelog
 
+## One floating companion (2026-11-30)
+- VEDA is now a single draggable, always-on-top **robot orb** (a round robot face; or an "aurora" sphere, switch with
+  the Look button), a compact 88 px on screen. Nothing else is on screen. It remembers where you leave it.
+- When you talk to it (or click it, or use the tray) a **response panel** opens beside the orb, writes the answer
+  out, and shows **cards that fit the answer**: weather, web results with Open buttons, biggest files, system gauges,
+  your study plan (tick tasks, Start studying), conversation recall, approvals (Approve / Reject), voice choices.
+  Follow-up chips ("Clean junk", "Weather tomorrow") are sent as if you said them. It closes itself when quiet.
+- The old dashboard (seven screens) is still there: tray menu "Open dashboard" or the Dashboard button in the panel.
+- **Natural voice:** Kokoro-82M (free, offline, runs on CPU: about 2.8 s to make 5.4 s of speech on this laptop) is the
+  default female voice (Heart); Piper stays as the fast fallback and for Hindi and Telugu. Speech is generated in
+  the background one sentence ahead of what is playing. Nine Kokoro voices (Heart, Bella, Nicole, Sarah, Emma,
+  Isabella, Adam, Michael, George) plus five Piper ones; "use a female voice", "use the emma voice".
+- **Websites:** "open YouTube", "search YouTube for lo-fi", "directions to the airport", GitHub, Gmail, Wikipedia,
+  Amazon and about 25 more, opened in your browser (fixed list, never arbitrary links). **Weather** by voice
+  ("weather in Hyderabad", "will it rain tomorrow") from wttr.in with a weather card.
+
 ## New HUD (2026-11-30)
 - A new look: dark, angular "Stark HUD" panels with cut corners, linear segmented gauges and line graphs. No round
   orb, no rings and no green. Three accent colours, switchable (Arc blue, Stark gold, Violet) and remembered.

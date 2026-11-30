@@ -117,6 +117,7 @@ DEFAULTS: dict[str, Any] = {
         "gaming": {"close": ["onedrive", "teams", "spotify"], "say": "Gaming mode is on."},
     },
     "plugins": {"enabled": True, "dir": "plugins"},
+    "weather": {"city": ""},  # blank = wherever you are (found by wttr.in from your connection)
     "history": {"enabled": True, "keep_days": 90},  # your talks with VEDA, kept on this PC
     "study": {"plan_file": "study_plan.json", "plans_dir": "study_plans"},  # your plan; extra plans go in plans_dir
     "telegram": {
@@ -171,7 +172,9 @@ DEFAULTS: dict[str, Any] = {
         "stream_speech": True,                  # speak each finished sentence while the model writes the next
         "hotkey_stops_speech": True,            # Ctrl+Space is the one thing that cuts VEDA off mid-sentence
         "tts": {"length_scale": 1.08, "noise_scale": 0.667, "noise_w": 0.8, "sentence_pause_sec": 0.25,
-                "lead_in_sec": 0.12, "tail_sec": 0.2},
+                "lead_in_sec": 0.12, "tail_sec": 0.2,
+                "engine": "auto",           # auto = the natural Kokoro voice if installed, else Piper
+                "kokoro_voice": "heart", "kokoro_speed": 1.0},
         "stt": {
             "model": "whisper/base",            # detects language + transcribes English
             "models": {"te": "whisper/telugu-small-ct2", "hi": "whisper/small"},

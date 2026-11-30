@@ -628,11 +628,12 @@ def test_mic_test_reports_level_speech_and_transcript(cfg, assistant, capsys):
 
 def test_pick_voice_by_gender_name_and_cycle():
     from veda.voice.tts import pick_voice
-    assert pick_voice("use a female voice", None) == "jenny"
-    assert pick_voice("use a female voice", "jenny") == "amy"
-    assert pick_voice("switch to a male voice", "alan") == "ryan"
+    assert pick_voice("use a female voice", None) == "heart"
+    assert pick_voice("use a female voice", "heart") == "bella"
+    assert pick_voice("switch to a male voice", "adam") == "michael"
     assert pick_voice("use the lessac voice", None) == "lessac"
-    assert pick_voice("change your voice", "alan") == "ryan"
+    assert pick_voice("change your voice", "heart") == "bella"
+    assert pick_voice("use a female voice", None, available=["jenny", "alan"]) == "jenny"
     assert pick_voice("hello there", None) is None
 
 
@@ -644,21 +645,81 @@ def test_router_voice_phrases():
         assert (route(t).name if route(t) else None) != "voice_switch"
 
 
+def _piper_only_models(tmp_path):
+    from veda.voice.tts import VOICES
+    models = tmp_path / "models"
+    (models / "piper").mkdir(parents=True, exist_ok=True)
+    for _n, (engine, ident, _g, _d) in VOICES.items():
+        if engine == "piper":
+            (models / "piper" / ident).write_bytes(b"x")
+    return models
+
+
 def test_speaker_switch_saves_and_restores(cfg, tmp_path):
     from veda import db
     from veda.voice.tts import VOICES, Speaker
     db.init_db(cfg["paths"]["db_file"])
-    models = tmp_path / "models"
-    (models / "piper").mkdir(parents=True, exist_ok=True)
-    for _name, (file, _g, _d) in VOICES.items():
-        (models / "piper" / file).write_bytes(b"x")
-    cfg["voice"]["models_dir"] = models
-    cfg["voice"]["voices"] = {"en": "piper/" + VOICES["alan"][0]}
+    cfg["voice"]["models_dir"] = _piper_only_models(tmp_path)
+    cfg["voice"]["voices"] = {"en": "piper/" + VOICES["alan"][1]}
     sp = Speaker(cfg, player=object(), loader=lambda p: p)
-    assert sp.current == "alan"
+    assert sp.current == "alan" and sp.engine == "piper"
     text, data = sp.switch("use a female voice")
     assert data == {"voice": "jenny"} and "Jenny" in text
     assert Speaker(cfg, player=object(), loader=lambda p: p).current == "jenny"  # remembered
     assert "Amy" in sp.switch("what voices do you have")[0]
-    (models / "piper" / VOICES["amy"][0]).unlink()
-    assert "isn't downloaded" in sp.switch("use the amy voice")[0]
+    assert "Heart" not in sp.switch("what voices do you have")[0]  # not installed, so not offered
+
+
+class FakeKokoro:
+    def __init__(self):
+        self.calls = []
+
+    def create(self, text, voice, speed, lang):
+        import numpy as np
+        self.calls.append((text, voice, lang))
+        return np.full(2400, 0.1, dtype=np.float32), 24000
+
+
+def _kokoro_speaker(cfg, tmp_path, player):
+    from veda import db
+    from veda.voice.tts import KOKORO_FILES, Speaker
+    db.init_db(cfg["paths"]["db_file"])
+    models = _piper_only_models(tmp_path)
+    for f in KOKORO_FILES:
+        (models / f).parent.mkdir(parents=True, exist_ok=True)
+        (models / f).write_bytes(b"x")
+    cfg["voice"]["models_dir"] = models
+    fake = FakeKokoro()
+    return Speaker(cfg, player=player, loader=lambda p: p, kokoro=lambda m, v: fake), fake
+
+
+def test_the_natural_kokoro_voice_is_the_default_when_installed(cfg, tmp_path):
+    sd = FakeSd()
+    sp, fake = _kokoro_speaker(cfg, tmp_path, Player(sd=sd))
+    assert sp.engine == "kokoro" and sp.current == "heart"
+    sp.speak("Hello there. How are you?", "en")
+    sp.wait()
+    sp.player.wait(5)
+    assert fake.calls == [("Hello there. How are you?", "af_heart", "en-us")] and len(sd.played) == 1
+    assert sd.played[0][1] == 24000
+
+
+def test_kokoro_speech_is_generated_in_order_and_cancel_drops_the_rest(cfg, tmp_path):
+    sd = FakeSd()
+    sp, fake = _kokoro_speaker(cfg, tmp_path, Player(sd=sd))
+    for t in ("one.", "two.", "three."):
+        sp.speak(t, "en")
+    sp.wait()
+    sp.player.wait(5)
+    assert [c[0] for c in fake.calls] == ["one.", "two.", "three."]
+    sp.cancel()
+    sp.speak("four.", "en")  # a new sentence after the interrupt is still spoken
+    sp.wait()
+    assert fake.calls[-1][0] == "four."
+
+
+def test_switching_between_kokoro_and_piper_voices(cfg, tmp_path):
+    sp, fake = _kokoro_speaker(cfg, tmp_path, Player(sd=FakeSd()))
+    assert sp.switch("use a male voice")[1] == {"voice": "adam"} and sp.kokoro_voice == "am_adam"
+    assert sp.switch("use the emma voice")[1] == {"voice": "emma"} and sp.kokoro_voice == "bf_emma"
+    assert sp.switch("use the ryan voice")[1] == {"voice": "ryan"} and sp.engine == "piper"

@@ -512,20 +512,133 @@ describe("Boot (S2)", () => {
   });
 });
 
-describe("the floating widget (S3)", () => {
-  it("is a slim bar with the voice meter, shows state, offline and muted", () => {
+describe("the floating companion (S3)", () => {
+  const WEATHER = { type: "voice_turn", heard: "what is the weather in Hyderabad", reply: "It is 29 degrees and sunny in Hyderabad.",
+    intent: "weather", data: { city: "Hyderabad", temp_c: 29, feels_c: 31, desc: "sunny", humidity: 60, wind_kmph: 11, hi_c: 33, lo_c: 22, rain_chance: 10 } };
+  const click = (el) => { fireEvent.mouseDown(el, { screenX: 1, screenY: 1, button: 0 }); fireEvent.mouseUp(window); };
+
+  it("is one round robot orb that follows the voice state, offline, muted", () => {
     const live = fakeConnect();
     render(<Orb connect={live.connect} />);
-    const bar = screen.getByRole("button");
-    expect(bar.dataset.state).toBe("offline");
+    const orb = screen.getByTestId("orb");
+    expect(orb.dataset.state).toBe("offline");
     expect(document.body.classList.contains("orb-mode")).toBe(true);
     live.status(true);
-    live.send({ type: "voice_state", state: "thinking" });
-    expect(bar.dataset.state).toBe("thinking");
-    expect(bar.querySelector(".eq").dataset.state).toBe("thinking");
+    live.send({ type: "voice_state", state: "speaking" });
+    expect(orb.dataset.state).toBe("speaking");
+    expect(orb.querySelector(".robo").dataset.state).toBe("speaking");
     live.send({ type: "mute", muted: true });
-    expect(bar.dataset.state).toBe("muted");
-    expect(bar.innerHTML).not.toMatch(/rounded-full|<circle/);
+    expect(orb.dataset.state).toBe("muted");
+    expect(screen.queryByTestId("cmp-panel")).toBeNull(); // nothing else on screen until you talk
+  });
+
+  it("opens by itself when it hears you, writes the answer and shows a card that fits it", async () => {
+    const live = fakeConnect();
+    render(<Orb connect={live.connect} />);
+    live.status(true);
+    live.send({ type: "voice_state", state: "listening" });
+    expect(await screen.findByTestId("cmp-panel")).toBeTruthy();
+    live.send({ ...WEATHER });
+    expect(screen.getByTestId("cmp-heard").textContent).toContain("weather in Hyderabad");
+    await waitFor(() => expect(screen.getByTestId("cmp-reply").dataset.done).toBe("true"), { timeout: 3000 });
+    expect(screen.getByTestId("cmp-reply").textContent).toBe("It is 29 degrees and sunny in Hyderabad.");
+    expect(within(screen.getByTestId("card-weather")).getByText("Hyderabad")).toBeTruthy();
+    expect(screen.getByTestId("chips").textContent).toContain("Weather tomorrow");
+  });
+
+  it("typed messages go to /chat and the answer brings its own cards, links open in the browser", async () => {
+    const live = fakeConnect();
+    const post = vi.fn(async () => ({ session_id: "s1", text: "Top web results", intent: "web_search",
+      data: { results: [{ title: "Piano music", url: "https://www.youtube.com/watch?v=1", snippet: "" }] } }));
+    const open = vi.fn();
+    window.veda = { openLink: open };
+    try {
+      render(<Orb connect={live.connect} post={post} />);
+      live.status(true);
+      click(screen.getByTestId("orb"));
+      fireEvent.change(await screen.findByTestId("cmp-input"), { target: { value: "search the web for piano" } });
+      fireEvent.submit(screen.getByTestId("cmp-input"));
+      await waitFor(() => expect(post).toHaveBeenCalledWith("/chat", { message: "search the web for piano", session_id: null }));
+      const card = await screen.findByTestId("card-results");
+      fireEvent.click(within(card).getByText("Open"));
+      expect(open).toHaveBeenCalledWith("https://www.youtube.com/watch?v=1");
+    } finally { delete window.veda; }
+  });
+
+  it("an approval shows approve and reject buttons in the panel", async () => {
+    const live = fakeConnect();
+    const post = vi.fn(async () => ({ text: "Moved 3 files to the Recycle Bin." }));
+    render(<Orb connect={live.connect} post={post} />);
+    live.status(true);
+    live.send({ type: "voice_turn", heard: "clean junk", reply: "Dry run: 3 files", intent: "clean_junk", data: null,
+      proposal: { id: 7, summary: "Move 3 junk files to the Recycle Bin" } });
+    fireEvent.click(await screen.findByTestId("approve"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/proposals/7/approve", { second_confirm: false }));
+    expect(await screen.findByText("Moved 3 files to the Recycle Bin.")).toBeTruthy();
+  });
+
+  it("tells the window how big the panel is and asks to be moved when you drag the orb", async () => {
+    const live = fakeConnect();
+    const layout = vi.fn();
+    const moveBy = vi.fn();
+    window.veda = { layout, moveBy };
+    try {
+      render(<Orb connect={live.connect} />);
+      live.status(true);
+      const orb = screen.getByTestId("orb");
+      fireEvent.mouseDown(orb, { screenX: 100, screenY: 100, button: 0 });
+      fireEvent.mouseMove(window, { screenX: 130, screenY: 90 });
+      fireEvent.mouseUp(window);
+      expect(moveBy).toHaveBeenCalledWith(30, -10);
+      expect(screen.queryByTestId("cmp-panel")).toBeNull(); // a drag is not a click
+      click(orb);
+      expect(await screen.findByTestId("cmp-panel")).toBeTruthy();
+      expect(layout).toHaveBeenCalledWith(true, expect.any(Number));
+    } finally { delete window.veda; }
+  });
+
+  it("the study card ticks a task and starts a session", async () => {
+    const live = fakeConnect();
+    const post = vi.fn(async () => ({}));
+    const loadStudy = vi.fn(async () => PANELS.study);
+    render(<Orb connect={live.connect} post={post} load={loadStudy} />);
+    live.status(true);
+    live.send({ type: "voice_turn", heard: "what is my study plan", reply: "Day 1 of 90", intent: "study_today", data: null });
+    const card = await screen.findByTestId("card-study");
+    fireEvent.click(within(card).getAllByRole("button", { name: /Tick/ })[0]);
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/task", { date: "2026-12-01", index: 1, done: true }));
+    fireEvent.click(within(card).getByText("Start studying"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/start"));
+  });
+
+  it("has two looks, a robot face and an aurora sphere, and remembers the one you pick", () => {
+    const live = fakeConnect();
+    render(<Orb connect={live.connect} />);
+    live.status(true);
+    expect(screen.getByTestId("orb").querySelector(".robo").dataset.look).toBe("robot");
+    expect(screen.getByTestId("orb").querySelector(".robot-eye")).toBeTruthy();
+    fireEvent.mouseDown(screen.getByTestId("orb"), { screenX: 1, screenY: 1, button: 0 });
+    fireEvent.mouseUp(window);
+    fireEvent.click(screen.getByTestId("cmp-look"));
+    expect(screen.getByTestId("orb").querySelector(".robo").dataset.look).toBe("aurora");
+    expect(screen.getByTestId("orb").querySelector(".aurora")).toBeTruthy();
+    expect(localStorage.getItem("veda-look")).toBe("aurora");
+  });
+
+  it("closes itself after a quiet while and with Escape", () => {
+    vi.useFakeTimers();
+    const live = fakeConnect();
+    render(<Orb connect={live.connect} />);
+    live.status(true);
+    live.send({ type: "voice_state", state: "idle" });
+    click(screen.getByTestId("orb"));
+    expect(screen.getByTestId("cmp-panel")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(23000); });
+    expect(screen.queryByTestId("cmp-panel")).toBeNull();
+    click(screen.getByTestId("orb"));
+    expect(screen.getByTestId("cmp-panel")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("cmp-panel")).toBeNull();
   });
 
   it("opens the HUD through Electron, Tauri or the hash route", () => {

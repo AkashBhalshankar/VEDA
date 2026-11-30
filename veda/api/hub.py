@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections import deque
@@ -97,6 +98,11 @@ class VoiceService:
     def _on_turn(self, turn: Any) -> None:
         data = asdict(turn)
         data["type"] = "voice_turn"
+        try:  # card data may hold paths or dates; keep only what the screen can show, and not too much of it
+            safe = json.loads(json.dumps(data.get("data"), default=str))
+            data["data"] = safe if len(json.dumps(safe)) < 60000 else None
+        except (TypeError, ValueError):
+            data["data"] = None
         self.hub.publish(data)
 
     def _run(self) -> None:

@@ -82,9 +82,23 @@ class Player:
         self._idle.set()
         self._worker: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._holds = 0
+        self.on_stop: list = []
 
     def _dev(self) -> Any:
         return self.sd or _sounddevice()
+
+    def hold(self) -> None:
+        """Count as busy while speech is still being generated for this player."""
+        with self._lock:
+            self._holds += 1
+            self._idle.clear()
+
+    def release(self) -> None:
+        with self._lock:
+            self._holds = max(0, self._holds - 1)
+            if self._holds == 0 and self._queue.empty() and self._worker is None:
+                self._idle.set()
 
     def play(self, audio: np.ndarray, sample_rate: int) -> None:
         """Queue a clip (non-blocking)."""
@@ -102,7 +116,8 @@ class Player:
             except queue.Empty:
                 with self._lock:
                     if self._queue.empty():
-                        self._idle.set()
+                        if self._holds == 0:
+                            self._idle.set()
                         self._worker = None
                         return
                 continue
@@ -115,6 +130,11 @@ class Player:
 
     def stop(self) -> None:
         """Interrupt: clear the queue and stop the clip that is playing."""
+        for hook in list(self.on_stop):
+            try:
+                hook()
+            except Exception:  # a hook must never block an interrupt
+                pass
         while True:
             try:
                 self._queue.get_nowait()

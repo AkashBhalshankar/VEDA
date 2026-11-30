@@ -22,7 +22,7 @@ from veda.productivity.actions import Productivity
 from veda.productivity.study import StudyActions, StudyPlan, StudyTopics
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
-from veda.tools import apps, desktop, files, health, system
+from veda.tools import apps, desktop, files, health, sites, system
 from veda.tools.organize import plan_moves
 from veda.web.actions import WebActions
 
@@ -520,6 +520,10 @@ class Registry:
             ("desktop", "Control the desktop: Camera video and photos, media keys, "
              "volume, minimize/maximize/close windows, screenshots, click a button by name, type text.",
              lambda text: desktop.run(text), {"text": txt}, "read"),
+            ("open_site", "Open a website or search on one (YouTube, Maps, Wikipedia, GitHub, Gmail, Amazon...).",
+             lambda text: sites.open_site(text), {"text": txt}, "read"),
+            ("weather", "Weather now and today's outlook for a place.",
+             lambda text: sites.weather(text, (self.cfg.get("weather") or {}).get("city", "")), {"text": txt}, "read"),
             ("history_recall", "What you and VEDA talked about: the last conversation, yesterday, or a topic.",
              lambda text: self.history.recall(text), {"text": txt}, "read"),
             ("history_clear", "Forget the saved conversation history.", lambda: self.history.forget(), {}, "read"),

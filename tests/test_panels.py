@@ -153,5 +153,5 @@ def test_ui_show_tool_names_the_screen(world):
     assistant, _, app = world
     out = assistant.handle("take me to the files screen", Session())
     assert out.text == "Showing the files screen." and out.data == {"screen": "files"}
-    assert assistant.handle("show me the weather screen", Session()).text.startswith("Which screen?")
+    assert assistant.handle("show me the banana screen", Session()).text.startswith("Which screen?")
     assert [e["screen"] for e in app.state.hub.since(0)[1] if e["type"] == "navigate"] == ["files"]

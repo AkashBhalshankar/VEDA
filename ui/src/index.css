@@ -103,3 +103,76 @@ body {
 /* The floating widget window is transparent: only the slim bar shows. */
 body.orb-mode { background: transparent !important; overflow: hidden; }
 }
+
+@layer components {
+/* ---- the companion orb ---- */
+.robo { --robo: var(--a); position: relative; display: grid; place-items: center; color: var(--robo); transition: color .4s; }
+.robo[data-state="listening"] { --robo: #7fe9ff; }
+.robo[data-state="thinking"] { --robo: var(--warn); }
+.robo[data-state="muted"], .robo[data-state="offline"], .robo[data-state="off"] { --robo: var(--dim); }
+.robo > svg, .robo > .aurora { position: relative; overflow: visible; filter: drop-shadow(0 0 12px rgb(var(--glow) / .5)); }
+.robo[data-state="muted"] > svg, .robo[data-state="offline"] > svg, .robo[data-state="muted"] > .aurora { filter: none; opacity: .6; }
+.robo-ripple { position: absolute; inset: 4px; border-radius: 50%; border: 2px solid var(--robo); opacity: 0; pointer-events: none; }
+.robo-slash { position: absolute; left: 14%; right: 14%; top: 49%; height: 3px; background: var(--bad); transform: rotate(-38deg); border-radius: 2px; }
+.robo[data-state="listening"] .robo-ripple { animation: robo-ripple 1.8s ease-out infinite; }
+
+/* the robot face */
+.robot-head { stroke: none; }
+.robot-rim { fill: none; stroke: var(--robo); stroke-width: 1.8; opacity: .9; }
+.robot-shine { fill: none; stroke: rgb(255 255 255 / .22); stroke-width: 2.2; stroke-linecap: round; }
+.robot-visor { stroke: rgb(var(--glow) / .35); stroke-width: 1; }
+.robot-eye { fill: var(--robo); filter: drop-shadow(0 0 4px var(--robo)); transform-box: fill-box; transform-origin: center; animation: robot-blink 5.5s infinite; }
+.robot-eyes { transform-box: fill-box; transform-origin: center; }
+.robot-ear { fill: var(--robo); opacity: .55; }
+.robot-antenna line { stroke: var(--dim); stroke-width: 1.6; }
+.robot-antenna circle { fill: var(--robo); animation: robot-beacon 2.4s ease-in-out infinite; }
+.robot-smile { stroke: var(--robo); stroke-width: 2.4; stroke-linecap: round; opacity: .85; transition: opacity .2s; }
+.robot-mouth { opacity: 0; transition: opacity .2s; }
+.robot-bar { fill: var(--robo); transform-box: fill-box; transform-origin: center; transform: scaleY(.2); }
+
+.robo[data-state="idle"] .robot-eyes { animation: robot-glance 9s ease-in-out infinite; }
+.robo[data-state="listening"] .robot-eye { animation: none; transform: scale(1.18, 1.22); }
+.robo[data-state="listening"] .robot-ear { animation: robot-ear .7s ease-in-out infinite; opacity: 1; }
+.robo[data-state="thinking"] .robot-eyes { animation: robot-scan 1.3s ease-in-out infinite; }
+.robo[data-state="thinking"] .robot-eye { animation: none; transform: scale(1, .55); }
+.robo[data-state="speaking"] .robot-smile { opacity: 0; }
+.robo[data-state="speaking"] .robot-mouth { opacity: 1; }
+.robo[data-state="speaking"] .robot-bar { animation: robot-talk .45s ease-in-out infinite; }
+.robo[data-state="speaking"] .robot-eye { animation: robot-happy 2.2s ease-in-out infinite; }
+.robo[data-state="muted"] .robot-eye, .robo[data-state="offline"] .robot-eye { animation: none; transform: scale(1, .12); }
+.robo[data-state="muted"] .robot-antenna circle, .robo[data-state="offline"] .robot-antenna circle { animation: none; }
+
+/* the aurora sphere */
+.aurora { position: relative; width: 88%; height: 88%; border-radius: 50%; overflow: hidden; background: #060a14; isolation: isolate; }
+.aurora span { position: absolute; border-radius: 50%; filter: blur(9px); mix-blend-mode: screen; }
+.aurora-a { width: 70%; height: 70%; left: 4%; top: 6%; background: var(--robo); animation: aurora-a 7s ease-in-out infinite; }
+.aurora-b { width: 62%; height: 62%; right: 0; bottom: 4%; background: var(--a2); animation: aurora-b 9s ease-in-out infinite; }
+.aurora-c { width: 48%; height: 48%; left: 28%; top: 30%; background: #ffffff; opacity: .55; animation: aurora-c 5s ease-in-out infinite; }
+.aurora-glass { inset: 0 !important; width: 100% !important; height: 100% !important; filter: none !important; mix-blend-mode: normal !important;
+  background: radial-gradient(circle at 32% 24%, rgb(255 255 255 / .5), transparent 38%), radial-gradient(circle, transparent 60%, rgb(0 0 0 / .45)); }
+.robo[data-state="listening"] .aurora span { animation-duration: 2s; }
+.robo[data-state="thinking"] .aurora span { animation-duration: 1.3s; }
+.robo[data-state="speaking"] .aurora span { animation-duration: .8s; }
+.robo[data-state="muted"] .aurora span { animation-play-state: paused; }
+
+@keyframes robo-ripple { 0% { transform: scale(.8); opacity: .7; } 100% { transform: scale(1.4); opacity: 0; } }
+@keyframes robot-blink { 0%, 93%, 100% { transform: scale(1, 1); } 96% { transform: scale(1, .08); } }
+@keyframes robot-glance { 0%, 38%, 100% { transform: translateX(0); } 44%, 56% { transform: translateX(-3px); } 62%, 78% { transform: translateX(3px); } 84% { transform: translateX(0); } }
+@keyframes robot-scan { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
+@keyframes robot-ear { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.7); } }
+@keyframes robot-beacon { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@keyframes robot-talk { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1.5); } }
+@keyframes robot-happy { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1, .8); } }
+@keyframes aurora-a { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(18%, 12%) scale(1.2); } }
+@keyframes aurora-b { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-20%, -10%) scale(1.15); } }
+@keyframes aurora-c { 0%, 100% { transform: translate(0, 0) scale(.9); } 50% { transform: translate(-10%, 14%) scale(1.25); } }
+
+/* ---- the response panel ---- */
+.cmp-panel { background: linear-gradient(180deg, rgb(10 16 28 / .96), rgb(6 10 18 / .96)); box-shadow: 0 10px 40px rgb(0 0 0 / .55); }
+.cmp-reply { white-space: pre-wrap; line-height: 1.55; }
+.caret::after { content: "\2588"; margin-left: 1px; color: var(--a); animation: blink 1s steps(2) infinite; }
+.chip { display: inline-flex; align-items: center; padding: 4px 12px; font-size: 12px; color: var(--ink); cursor: pointer;
+  border: 1px solid rgb(var(--glow) / .5); background: rgb(var(--glow) / .08); border-radius: 999px; transition: background .15s; }
+.chip:hover { background: rgb(var(--glow) / .25); }
+.card { border: 1px solid rgb(var(--glow) / .22); background: rgb(255 255 255 / .03); padding: 10px 12px; }
+}

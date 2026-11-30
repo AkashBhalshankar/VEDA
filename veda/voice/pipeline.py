@@ -45,6 +45,8 @@ class VoiceTurn:
     unclear: bool = False
     timings: dict = field(default_factory=dict)
     proposal: dict | None = None
+    intent: str | None = None
+    data: Any = None
 
 
 def auto_gain(audio: np.ndarray, target_peak: float = 0.6, max_gain: float = 12.0) -> tuple[np.ndarray, float]:
@@ -95,6 +97,8 @@ class VoicePipeline:
         self.denoiser, self.clock = denoiser, clock
         self.last_stats: dict = {}
         self.corrector = Corrector(cfg)
+        if hasattr(self.speaker, "cancel") and hasattr(self.player, "on_stop"):
+            self.player.on_stop.append(self.speaker.cancel)  # interrupting also drops speech still being generated
         if hasattr(self.speaker, "switch"):
             self.assistant.registry.voice_ctl = self.speaker  # "use a female voice"
 
@@ -203,7 +207,7 @@ class VoicePipeline:
         if first_audio is not None:
             timings["to_first_audio"] = first_audio - t0
         return VoiceTurn(heard or english, lang, english, reply.text, spoken, timings=timings,
-                         proposal=reply.proposal)
+                         proposal=reply.proposal, intent=reply.intent, data=reply.data)
 
     def respond_canned(self, reply: str, english: str, lang: str, heard: str = "") -> VoiceTurn:
         """Speak a fixed short reply (e.g. "Yes?" after the wake word) without asking the assistant."""
