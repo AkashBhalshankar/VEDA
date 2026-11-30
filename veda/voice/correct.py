@@ -44,7 +44,9 @@ CORRECTION = re.compile(r"^\W*(?:no\W+|nope\W+|not that\W+)?(?:i said|i meant|i 
                         r"i actually said)\W+(.+?)\W*$", re.IGNORECASE)
 HINT_COMMANDS = ("open camera", "record my video", "take a photo", "pause the recording", "stop recording",
                  "volume up", "volume down", "open notepad", "minimize this window", "take a screenshot",
-                 "what is eating my disk", "remind me in ten minutes")
+                 "what is eating my disk", "remind me in ten minutes", "which apps are open", "how many tabs are open",
+                 "list the files in my downloads", "write hello in notepad", "what's the weather", "play some music",
+                 "close notepad", "what did I say", "stop talking")
 
 
 def hint_prompt() -> str:

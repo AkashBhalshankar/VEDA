@@ -307,6 +307,7 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
     barge = BargeDetector(barge_segmenter or Segmenter(max_sec=8.0), pipeline.stt, pipeline.spoken_recently if hasattr(pipeline, "spoken_recently")  # noqa: E501
                           else (lambda: ""), lambda t: split_wake(t, phrases + ["hey veda", "rey veda"]),
                           pipeline.prepare, clock, min_words=int(pipeline.opts.get("barge_min_words", 2))) if barge_on else None  # noqa: E501
+    said_last = [""]
     state = {"name": "", "window_until": 0.0, "arm_window": False, "echo_until": 0.0,
              "always": bool(opts.get("always", False))}
 
@@ -324,6 +325,7 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
         said = turn.english or ""
         intent = route(said) if said else None
         if intent and intent.name == "smalltalk" and intent.args.get("kind") == "mute":
+            said_last[0] = said
             state["mute_after_speech"] = True  # "mute yourself": mute once the confirmation has been spoken
         if KEEP_PHRASES.search(said):  # "keep listening": no wake word needed until "go to sleep"
             state["always"] = True
@@ -388,11 +390,13 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
         if mute_hotkey:  # one press = one toggle (edge, not level)
             down = is_pressed(mute_hotkey)
             if down and not mute_down:
+                log.info("mute toggled by the %s hotkey", mute_hotkey)
                 toggle_mute()
             mute_down = down
         if state["mute_after_speech"] and not busy():
             state["mute_after_speech"] = False
             if not is_muted():
+                log.info("mute toggled by the voice command %r", said_last[0])
                 toggle_mute()
         if is_muted():  # muted: the audio is thrown away, nothing is heard, transcribed or answered
             if not was_muted:

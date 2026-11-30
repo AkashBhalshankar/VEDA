@@ -6,6 +6,7 @@ Bind to 127.0.0.1 only: VEDA controls this PC, so it must never listen on the ne
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import secrets
 import time
@@ -240,6 +241,7 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
     @app.post("/voice/mute")
     def voice_mute(body: MuteIn) -> dict:
         """Mute or unmute the microphone; `muted` omitted = toggle."""
+        logging.getLogger("veda.hub").info("mute requested over the API (button, tray or phone): %s", body.muted)
         return {"muted": hub.toggle_mute() if body.muted is None else hub.set_muted(body.muted)}
 
     @app.post("/speak")
