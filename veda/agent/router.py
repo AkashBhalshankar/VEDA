@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from veda.tools import apps, desktop, sites
+from veda.tools import apps, desktop, fileops, sites
 from veda.tools import convert as conv
 
 
@@ -29,6 +29,19 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"\b(last|previous|earlier|recent)\b.*\b(conversation|chat|talk)\b|\bwhat did (we|i|you)\b.*\b(talk|say|ask|discuss|tell|said)\b|"  # noqa: E501
         r"\b(conversation|chat) history\b|\bwhat have we (talked|discussed)\b|\bwhat were we (talking|discussing)\b|"
         r"\bwhat was (my|our) (last|previous)\b", _I)),
+    ("apps_installed", re.compile(r"\b(installed|which|what|list)\b.*\b(apps|programs|software|applications)\b.*\binstalled\b|\binstalled (apps|programs|software|applications)\b", _I)),  # noqa: E501
+    ("apps_running", re.compile(r"\b(what|which|list|show)\b.*\b(apps|programs|applications|windows)\b.*\b(open|running)\b|\bwhat'?s open\b", _I)),  # noqa: E501
+    ("app_close", re.compile(r"\b(close|quit|exit|shut down|shut)\b.*" + fileops.PROC_RE, _I)),
+    ("file_delete", re.compile(r"\b(delete|remove|trash|erase)\b.*\b(file|document|pdf|screenshot|photo|picture)s?\b|\b(delete|remove|trash)\b.*\w+\.(pdf|docx?|xlsx?|pptx?|txt|csv|png|jpe?g|mp4|zip)\b", _I)),  # noqa: E501
+    ("file_rename", re.compile(r"\brename\b.*\b(to|as)\b", _I)),
+    ("file_move", re.compile(r"\bmove\b.*\b(file|document|pdf|screenshot|photo|picture)s?\b.*\b(to|into)\b|\bmove\b.*\w+\.(pdf|docx?|xlsx?|pptx?|txt|csv|png|jpe?g|mp4|zip)\b.*\b(to|into)\b", _I)),  # noqa: E501
+    ("file_copy", re.compile(r"\bcopy\b(?!.*\b(clipboard|text|this|that)\b).*\b(file|document|pdf|photo|picture)s?\b.*\bto\b|\bcopy\b.*\w+\.(pdf|docx?|xlsx?|pptx?|txt|csv|png|jpe?g|mp4|zip)\b.*\bto\b", _I)),  # noqa: E501
+    ("file_edit", re.compile(r"\b(add|append|write|put|type)\b.+\b(to|into|in|at the end of)\b.+(\b(file|document|notes?)\b|\w+\.(txt|md|csv|json|py|log)\b)|\b(replace|overwrite)\b.*\b(text|content|contents)\b.*\b(in|of)\b", _I)),  # noqa: E501
+    ("folder_create", re.compile(r"\b(create|make|add|new)\b.*\b(a |an |the )?(new )?(folder|directory)\b", _I)),
+    ("file_create", re.compile(r"\b(create|make|write|save)\b.*\b(a |an |the )?(new )?(text |notes? )?(file|document)\b|\b(create|make)\b.*\w+\.(txt|md|csv|json|py)\b", _I)),  # noqa: E501
+    ("file_list", re.compile(r"\bwhat'?s (in|inside)\b.*\b(folder|directory|downloads|documents|desktop|pictures|videos|music)\b|\b(list|show)\b.*\b(files|contents)\b.*\b(in|of)\b|\bwhat files\b.*\b(in|on)\b", _I)),  # noqa: E501
+    ("file_open", re.compile(r"\bopen\b.*\.(pdf|docx?|xlsx?|pptx?|txt|md|csv|png|jpe?g|gif|mp3|mp4|mkv|zip|py|json|html?)\b|\bopen\b.*\b(file|folder|directory|document|spreadsheet|presentation|resume|cv)\b", _I)),  # noqa: E501
+    ("file_read", re.compile(r"\b(read|summari[sz]e|explain|what'?s in|what is in)\b.*(\b(file|document|pdf|doc|docx|spreadsheet|resume|cv)\b|\.(pdf|docx?|txt|md|csv|json|py|log)\b)", _I)),  # noqa: E501
     ("weather", re.compile(
         r"\bweather\b|\bforecast\b|\b(is it|will it|going to) (be )?(rain|rainy|raining|snow|snowing|hot|cold|sunny|cloudy)\b|"  # noqa: E501
         r"\bhow (hot|cold) is it\b|\btemperature (outside|today|now)\b", _I)),
@@ -382,7 +395,9 @@ def route(text: str) -> Intent | None:
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
-                    "macro_delete", "persona_switch", "ui_show", "open_app", "desktop", "voice_switch", "history_recall", "weather", "open_site", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
+                    "macro_delete", "persona_switch", "ui_show", "open_app", "desktop", "voice_switch", "history_recall", "weather", "open_site",  # noqa: E501
+                    "file_read", "file_open", "file_list", "file_create", "folder_create", "file_copy", "file_edit", "file_move",  # noqa: E501
+                    "file_rename", "file_delete", "app_close", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
             args["text"] = text
         if name == "web_search":
             args["query"] = text

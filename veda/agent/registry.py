@@ -23,6 +23,7 @@ from veda.productivity.study import StudyActions, StudyPlan, StudyTopics
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
 from veda.tools import apps, desktop, files, health, sites, system
+from veda.tools.fileops import FileActions
 from veda.tools.organize import plan_moves
 from veda.web.actions import WebActions
 
@@ -109,6 +110,7 @@ class Registry:
         self.auto = AutoActions(cfg, safety, self.prod)
         study_cfg = cfg.get("study") or {}
         self.voice_ctl = None
+        self.files = FileActions(cfg, safety)
         self.history = History(cfg)
         self.study_plan = StudyPlan(study_cfg.get("plan_file"), topics=StudyTopics(cfg["paths"]["db_file"]),
                                     plans_dir=study_cfg.get("plans_dir"), db_path=cfg["paths"]["db_file"])
@@ -520,6 +522,28 @@ class Registry:
             ("desktop", "Control the desktop: Camera video and photos, media keys, "
              "volume, minimize/maximize/close windows, screenshots, click a button by name, type text.",
              lambda text: desktop.run(text), {"text": txt}, "read"),
+            ("file_read", "Read or summarize a file by name or path (text, PDF, Word, images by OCR).",
+             lambda text: self.files.read_file(text), {"text": txt}, "read"),
+            ("file_open", "Open a file or folder in its normal app.", lambda text: self.files.open_path(text), {"text": txt},  # noqa: E501
+             "read"),
+            ("file_list", "List what is in a folder (newest first).", lambda text: self.files.list_folder(text),
+             {"text": txt}, "read"),
+            ("file_create", "Create a new text file (never overwrites), optionally with some text in it.",
+             lambda text: self.files.create_file(text), {"text": txt}, "read"),
+            ("folder_create", "Create a new folder.", lambda text: self.files.create_folder(text), {"text": txt}, "read"),  # noqa: E501
+            ("file_copy", "Copy a file into another folder.", lambda text: self.files.copy_file(text), {"text": txt},
+             "read"),
+            ("file_edit", "Add text to the end of a file, or replace its text (needs approval; keeps a backup).",
+             lambda text: self.files.edit_file(text), {"text": txt}, "propose"),
+            ("file_move", "Move a file to another folder (needs approval).", lambda text: self.files.move_file(text),
+             {"text": txt}, "propose"),
+            ("file_rename", "Rename a file (needs approval).", lambda text: self.files.rename_file(text), {"text": txt},
+             "propose"),
+            ("file_delete", "Delete a file to the Recycle Bin (needs approval).", lambda text: self.files.delete_file(text),  # noqa: E501
+             {"text": txt}, "propose"),
+            ("apps_running", "Which apps have a window open right now.", lambda: self.files.running_apps(), {}, "read"),
+            ("apps_installed", "Which programs are installed.", lambda: self.files.installed_apps(), {}, "read"),
+            ("app_close", "Politely close an app by name.", lambda text: self.files.close_app(text), {"text": txt}, "read"),  # noqa: E501
             ("open_site", "Open a website or search on one (YouTube, Maps, Wikipedia, GitHub, Gmail, Amazon...).",
              lambda text: sites.open_site(text), {"text": txt}, "read"),
             ("weather", "Weather now and today's outlook for a place.",

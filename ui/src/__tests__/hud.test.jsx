@@ -529,6 +529,10 @@ describe("the floating companion (S3)", () => {
     expect(orb.querySelector(".robo").dataset.state).toBe("speaking");
     live.send({ type: "mute", muted: true });
     expect(orb.dataset.state).toBe("muted");
+    expect(screen.getByTestId("sleeping")).toBeTruthy(); // muted = asleep (z z z), not a red slash
+    expect(orb.querySelector(".robo-slash")).toBeNull();
+    live.send({ type: "mute", muted: false });
+    expect(screen.queryByTestId("sleeping")).toBeNull();
     expect(screen.queryByTestId("cmp-panel")).toBeNull(); // nothing else on screen until you talk
   });
 

@@ -114,7 +114,15 @@ html:has(body.orb-mode) { background: transparent !important; }
 .robo > svg, .robo > .aurora { position: relative; overflow: visible; filter: drop-shadow(0 0 6px rgb(var(--glow) / .5)); }
 .robo[data-state="muted"] > svg, .robo[data-state="offline"] > svg, .robo[data-state="muted"] > .aurora { filter: none; opacity: .6; }
 .robo-ripple { position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--robo); opacity: 0; pointer-events: none; }
-.robo-slash { position: absolute; left: 14%; right: 14%; top: 49%; height: 3px; background: var(--bad); transform: rotate(-38deg); border-radius: 2px; }
+/* muted = asleep: closed eyes, a dimmed face, and little z's drifting up from the head */
+.robo-zzz { position: absolute; right: -10px; top: -8px; width: 28px; height: 36px; pointer-events: none; }
+.robo-zzz i { position: absolute; left: 0; bottom: 0; font-style: normal; font-weight: 700; font-family: var(--font-mono); color: #b9c8ff;
+  text-shadow: 0 0 6px rgb(185 200 255 / .8); opacity: 0; animation: robo-z 3.2s ease-in infinite; }
+.robo-zzz i:nth-child(1) { font-size: 10px; animation-delay: 0s; }
+.robo-zzz i:nth-child(2) { font-size: 13px; animation-delay: 1.05s; }
+.robo-zzz i:nth-child(3) { font-size: 16px; animation-delay: 2.1s; }
+@keyframes robo-z { 0% { transform: translate(0, 0) rotate(-8deg); opacity: 0; } 18% { opacity: .95; }
+  100% { transform: translate(14px, -26px) rotate(10deg); opacity: 0; } }
 .robo[data-state="listening"] .robo-ripple { animation: robo-ripple 1.8s ease-out infinite; }
 
 /* the robot face */
@@ -140,7 +148,10 @@ html:has(body.orb-mode) { background: transparent !important; }
 .robo[data-state="speaking"] .robot-mouth { opacity: 1; }
 .robo[data-state="speaking"] .robot-bar { animation: robot-talk .45s ease-in-out infinite; }
 .robo[data-state="speaking"] .robot-eye { animation: robot-happy 2.2s ease-in-out infinite; }
-.robo[data-state="muted"] .robot-eye, .robo[data-state="offline"] .robot-eye { animation: none; transform: scale(1, .12); }
+.robo[data-state="muted"] .robot-eye, .robo[data-state="offline"] .robot-eye { animation: none; transform: scale(1, .1); }
+.robo[data-state="muted"] .robot-smile { opacity: .4; }
+.robo[data-state="muted"] .robot-eyes { animation: robo-breath 4s ease-in-out infinite; }
+@keyframes robo-breath { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(1.5px); } }
 .robo[data-state="muted"] .robot-antenna circle, .robo[data-state="offline"] .robot-antenna circle { animation: none; }
 
 /* the aurora sphere */

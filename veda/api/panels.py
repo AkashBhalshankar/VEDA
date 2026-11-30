@@ -40,7 +40,9 @@ SCREEN_FOR = {
     "web_search": "files", "undo": "activity", "modes_list": "control", "mode_switch": "control",
     "mode_off": "control", "routines_status": "control", "routine_set": "control", "plugins_list": "control",
     "persona_switch": "control", "voice_switch": "control",
-    "history_recall": "activity", "telegram_status": "control",
+    "history_recall": "activity", "file_read": "files", "file_list": "files", "file_create": "files",
+    "file_delete": "activity", "file_move": "activity", "file_rename": "activity", "file_edit": "activity",
+    "file_copy": "files", "telegram_status": "control",
 }
 _SCREEN_WORDS = {
     "home": r"home|main|overview|dashboard|start",

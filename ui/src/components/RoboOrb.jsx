@@ -41,14 +41,15 @@ function AuroraBlob() {
 
 /**
  * The orb. Drawn with CSS and SVG, never an image, so it follows the accent colour and reacts to the voice state:
- * idle breathes and blinks, listening opens its eyes wide with a ripple, thinking looks around, speaking moves its mouth.
+ * idle breathes and blinks, listening opens its eyes wide with a ripple, thinking looks around, speaking moves its mouth,
+ * and muted means asleep: closed eyes and floating z z z.
  */
 export default function RoboOrb({ state = "idle", size = 96, look = "robot" }) {
   return (
     <div className="robo" data-state={state} data-look={look} style={{ width: size, height: size }} aria-hidden="true">
       <span className="robo-ripple" /><span className="robo-ripple" style={{ animationDelay: "-.9s" }} />
       {look === "aurora" ? <AuroraBlob /> : <RobotFace />}
-      {state === "muted" && <span className="robo-slash" />}
+      {state === "muted" && <span className="robo-zzz" data-testid="sleeping"><i>z</i><i>z</i><i>z</i></span>}
     </div>
   );
 }
