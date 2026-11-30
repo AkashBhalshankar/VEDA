@@ -323,6 +323,15 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
         show(format_turn(turn))
         on_turn(turn)
         said = turn.english or ""
+        if turn.intent == "dictation_text":  # typed into the window: no window changes, no end-phrase checks
+            return
+        if turn.intent == "dictation_start":
+            state["always"] = True  # no wake word needed while dictating
+            return
+        if turn.intent == "dictation_stop":
+            state["always"] = False
+            open_window_after_speech()
+            return
         intent = route(said) if said else None
         if intent and intent.name == "smalltalk" and intent.args.get("kind") == "mute":
             said_last[0] = said

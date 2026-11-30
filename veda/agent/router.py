@@ -56,7 +56,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("open_app", re.compile(
         r"^(?!.*\b(project|remind|reminder|note that)\b).*\b(open|launch|start|run|bring up|fire up|turn on|switch on)\b.*" + apps.APP_RE, _I)),  # noqa: E501
     ("smalltalk:greeting", re.compile(
-        r"^\W*(hi|hello|hey|hai|yo|namaste|namaskaram|good (morning|afternoon|evening))\W*(there|veda)?\W*$", _I)),
+        r"^\W*(hi|hello|hey|hai|yo|namaste|namaskaram|good (afternoon|evening))\W*(there|veda)?\W*$", _I)),
     ("smalltalk:how_are_you", re.compile(
         r"\bhow (are|r) (you|u)\b|\bhow'?re you\b|^\W*what'?s up\W*(veda)?\W*$|\bhow'?s it going\b"
         r"|\bhow is it going\b", _I)),
@@ -130,6 +130,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("routines_status", re.compile(
         r"\b(scheduled|automatic|daily) routines\b|\bwhat('s| is) scheduled\b|\broutine status\b", _I)),
     ("routine_weekly", re.compile(r"\bweekly report\b|\breport for (the|this) week\b|\bweek in review\b", _I)),
+    ("good_morning", re.compile(r"^\W*(good morning|morning)\b(\W+(veda|sir))*\W*$|\bstart my day\b", _I)),
     ("routine_briefing", re.compile(
         r"\bbriefing\b|\bbrief me\b|\bwhat'?s (on )?(my|the) (day|agenda|schedule)\b|\bplan (for )?(my |the )?day\b", _I)),  # noqa: E501
     ("defender_scan", re.compile(
@@ -186,6 +187,12 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("models_list", re.compile(r"\b(list|show|what)\b.*\b(ollama |local |installed )?models\b|\bwhich models\b", _I)),
     ("dev_assist", re.compile(r"\b(ask|tell|have)\b.*\b(claude|coding assistant|copilot)\b", _I)),
     # clipboard, screen, downloads organizer
+    ("clip_assist", re.compile(
+        r"\b(summari[sz]e|translate|fix|correct|proofread|improve|rewrite|explain|shorten)\b.*"
+        r"\b(what i (just )?copied|(my |the )?clipboard|(the )?(text|thing) i (just )?copied|copied (text|content))\b", _I)),  # noqa: E501
+    ("explain_screen", re.compile(
+        r"\b(explain|describe|summari[sz]e|what'?s (this|that) error|what does this (error|say|mean))\b.*"
+        r"\b(my |the |this )?(screen|error|window|page)\b|\bwhat am i (looking at|seeing)\b|\bhelp me with (this|my) screen\b", _I)),  # noqa: E501
     ("clipboard_clear", re.compile(r"\b(clear|delete|forget|erase|wipe)\b.*\bclipboard\b", _I)),
     ("clipboard_copy", re.compile(
         r"\b(copy|put|paste)\b.*\b(item|number|again|back|one)\b.*\b(clipboard|again|back)\b|"
@@ -206,6 +213,13 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"^\W*(please\s+)?(can you\s+)?(calculate|compute|work out|evaluate|what is|what's|whats|how much is|solve)\b"
         r"|^\W*[\d(][\d\s.,+\-*/%()^x×÷]*[\d)]\W*$|\bpercent of\b|\d+\s*%\s*of\b", _I)),
     # study plan (before the preparation tracker, which also answers "study plan")
+    ("dictation_stop", re.compile(r"\b(stop|end|finish|exit)\b.*\bdictat\w*", _I)),
+    ("dictation_start", re.compile(r"\b(start|begin|enable|turn on|switch on)\b.*\bdictat\w*|^\W*dictate\b|\bdictation mode\b", _I)),  # noqa: E501
+    ("study_quiz", re.compile(
+        r"\b(quiz|test|examine)\s+me\b|\bask me (a |another |some )?(question|quiz)|\bnext question\b|^\W*quiz\W*$", _I)),  # noqa: E501
+    ("study_answer", re.compile(r"^\W*(my answer is|the answer is|answer is|answer\b(?=\s*[:,-])|i think (it'?s|it is|the answer is))", _I)),  # noqa: E501
+    ("study_reveal", re.compile(r"\b(i give up|give up|tell me the answer|what'?s the answer|show (me )?the answer|reveal the answer)\b", _I)),  # noqa: E501
+    ("study_score", re.compile(r"\bquiz (score|stats|results|progress)\b|\bhow (am i|did i) (doing|do) (in|on|with) (the )?quiz|\bwhat should i revise\b", _I)),  # noqa: E501
     ("study_topic_add", re.compile(
         r"\badd\b.*\bstudy (topics?|subjects?)\b|\b(add|create)\b.*\bto my study (plan|topics|list)\b|"
         r"\bnew study (topic|subject)\b", _I)),
@@ -398,7 +412,7 @@ def route(text: str) -> Intent | None:
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
                     "macro_delete", "persona_switch", "ui_show", "open_app", "desktop", "voice_switch", "history_recall", "weather", "open_site",  # noqa: E501
                     "file_read", "file_open", "file_list", "file_create", "folder_create", "file_copy", "file_edit", "file_move",  # noqa: E501
-                    "file_rename", "file_delete", "app_close", "open_any_app", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
+                    "file_rename", "file_delete", "app_close", "open_any_app", "study_quiz", "study_answer", "dictation_start", "clip_assist", "explain_screen", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
             args["text"] = text
         if name == "web_search":
             args["query"] = text

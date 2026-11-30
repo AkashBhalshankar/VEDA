@@ -30,7 +30,8 @@ from veda.voice.vad import speech_only
 log = logging.getLogger("veda.voice")
 
 NON_TOOL = {"smalltalk", "confirm", "confirm_again", "cancel", "undo", "help", "llm", "llm_error",
-            "fun_joke", "fun_wisdom", "fun_motivate", "persona_switch"}  # they already speak in character
+            "fun_joke", "fun_wisdom", "fun_motivate", "persona_switch", "dictation_text", "dictation_stop",
+            "study_quiz", "study_answer", "study_reveal"}  # they already speak in character
 STOP_PHRASES = {"stop", "stop talking", "stop it", "be quiet", "quiet", "shut up", "enough", "silence"}
 MIN_SPEECH_SEC = 0.3
 TAP_SEC = 0.5  # hotkey released faster than this = tap-to-talk instead of hold-to-talk
@@ -178,12 +179,15 @@ class VoicePipeline:
         self.interrupted.clear()
         speak = self.opts.get("speak", True)
         heard_text = english
-        meant = self.corrector.explicit(english)  # "no, I said record my video": learn it and act on it
-        if meant:
+        dictating = getattr(self.assistant, "dictating", lambda: False)()  # typed as said: never "corrected"
+        meant = None if dictating else self.corrector.explicit(english)  # "no, I said record my video": learn it
+        if dictating:
+            how = "none"
+        elif meant:
             english, how = meant, "explicit"
         else:
             english, how = self.corrector.fix(english)  # near-miss words fixed before acting
-        quick = route(english) is not None  # a rule answers it instantly
+        quick = dictating or route(english) is not None  # a rule answers it instantly
         chat = bool(speak and lang == "en" and not quick and self.opts.get("stream_speech", True)
                     and getattr(self.assistant.llm, "is_chat", lambda _t: False)(english))
         said: list[str] = []
@@ -209,7 +213,7 @@ class VoicePipeline:
             spoken, first_audio = " ".join(said), first["t"]
         else:
             said_as = reply.data.get("spoken") if isinstance(reply.data, dict) else None
-            summary = said_as or spoken_summary(reply.text, int(self.opts.get("max_spoken_chars", 300)))
+            summary = said_as if said_as is not None else spoken_summary(reply.text, int(self.opts.get("max_spoken_chars", 300)))  # noqa: E501
             is_tool_answer = reply.intent and reply.intent not in NON_TOOL
             if lang == "en" and is_tool_answer and summary:  # "Certainly, sir." before a tool answer
                 summary = (persona.ack(self.cfg, len(session.history)) + " " + summary).strip()

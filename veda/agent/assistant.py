@@ -89,7 +89,14 @@ class Assistant:
     META = ("confirm", "confirm_again", "cancel", "undo", "smalltalk", "macro_record", "macro_stop", "macro_run",
             "macro_list", "macro_delete")
 
+    def dictating(self) -> bool:
+        dic = getattr(self.registry, "dictation", None)
+        return bool(dic and dic.active)
+
     def _handle(self, text: str, session: Session, on_sentence=None) -> Reply:
+        if self.dictating():  # everything said is typed into the focused window, nothing is interpreted
+            said, kind, data = self.registry.dictation.feed(text)
+            return Reply(said, kind, data=data)
         intent = route(text)
         name = intent.name if intent else None
         tool = self.registry.tools.get(name) if name else None

@@ -115,6 +115,11 @@ class Registry:
         self.study_plan = StudyPlan(study_cfg.get("plan_file"), topics=StudyTopics(cfg["paths"]["db_file"]),
                                     plans_dir=study_cfg.get("plans_dir"), db_path=cfg["paths"]["db_file"])
         self.study = StudyActions(self.study_plan, focus=lambda minutes: self.prod.focus("start", minutes)[0])
+        from veda.productivity.assist import Dictation
+        from veda.productivity.coach import StudyCoach
+
+        self.dictation = Dictation()
+        self.coach = StudyCoach(self._ask, Path(cfg["paths"]["db_file"]).parent / "study_quiz.json", self._plan_topic)
         self.fun = Fun(cfg, on_persona_change=lambda: self.on_model_change and self.on_model_change())
         self.auto.routines.junk_fn = lambda: files.find_junk(cfg, env=junk_env, max_files=self.max_files)
         self.auto.routines.commits_fn = lambda: self.dev.standup("week")[0]
@@ -567,6 +572,19 @@ class Registry:
             ("study_plans", "List your study plans.", self.study.list_plans, {}, "read"),
             ("study_switch", "Switch to another study plan by name.", self.study.switch_plan, {"text": txt}, "read"),
             ("study_status", "Progress on the study plan.", self.study.status, {}, "read"),
+            ("study_quiz", "Ask one quiz question on a topic (or today's study topic).", self.coach.quiz, {"text": txt},
+             "read"),
+            ("study_answer", "Grade the answer to the quiz question.", self.coach.answer, {"text": txt}, "read"),
+            ("study_reveal", "Give the answer to the quiz question.", self.coach.reveal, {}, "read"),
+            ("study_score", "Quiz score and what to revise.", self.coach.score, {}, "read"),
+            ("dictation_start", "Type everything said into the focused window until told to stop.",
+             lambda: self.dictation.start(), {}, "read"),
+            ("dictation_stop", "Stop dictation.", lambda: self.dictation.stop(), {}, "read"),
+            ("clip_assist", "Summarize, translate, fix or explain the text on the clipboard.", self.clip_assist,
+             {"text": txt}, "read"),
+            ("explain_screen", "Read the screen and explain what is on it (errors included).", self.explain_screen,
+             {"text": txt}, "read"),
+            ("good_morning", "Good morning: weather, study plan and the day's briefing.", self.good_morning, {}, "read"),  # noqa: E501
             ("fun_joke", "Tell a joke.", lambda: (self.fun.joke(), None), {}, "read"),
             ("fun_wisdom", "Share a word of wisdom.", lambda: (self.fun.wisdom(), None), {}, "read"),
             ("fun_motivate", "Give a pep talk.", lambda: (self.fun.motivate(), None), {}, "read"),
@@ -575,6 +593,59 @@ class Registry:
         ]
         return [Tool(name, desc, self._wrap(fn), kind=kind, llm=False, params={k: v for k, v in params.items()})
                 for name, desc, fn, params, kind in specs]
+
+    def _ask(self, system: str, user: str) -> str | None:
+        from veda.web import llm
+
+        return llm.chat(self.cfg, system, user, num_predict=260)
+
+    def _plan_topic(self) -> str:
+        task = self.study_plan.pick()
+        if task:
+            return f"{task.get('track', '')} {task.get('task', '')}".strip()
+        names = [t.get("name", "") for t in self.study_plan.topics.list()] if getattr(self.study_plan, "topics", None) else []  # noqa: E501
+        return names[0] if names else ""
+
+    def clip_assist(self, text: str) -> tuple[str, Any]:
+        from veda.productivity.assist import clip_assist
+
+        return clip_assist(text, self._ask, desktop.get_clipboard, desktop.set_clipboard)
+
+    def explain_screen(self, text: str) -> tuple[str, Any]:
+        from veda.productivity.assist import explain_screen
+        from veda.rag.extract import Ocr
+        from veda.tools.screen import read_screen
+
+        self._ocr = getattr(self, "_ocr", None) or Ocr()
+        try:
+            seen = read_screen(self._ocr)
+        except Exception as exc:
+            return f"I couldn't read the screen: {exc}", None
+        return explain_screen(seen, self._ask, text)
+
+    def good_morning(self) -> tuple[str, Any]:
+        """Greeting, weather, today's study and the usual briefing, in one go."""
+        parts = []
+        hour = datetime.now().hour
+        parts.append("Good morning" if hour < 12 else "Hello" if hour < 18 else "Good evening")
+        try:
+            wx = sites.weather("weather", (self.cfg.get("weather") or {}).get("city", ""))[0]
+            if wx and "couldn't" not in wx.lower():
+                parts.append(wx.strip())
+        except Exception as exc:  # offline: the rest of the briefing is still useful
+            log.info("morning weather unavailable: %s", exc)
+        try:
+            if self.study_plan.load() is not None:
+                parts.append(self.study.today()[0])
+        except Exception as exc:
+            log.info("morning study plan unavailable: %s", exc)
+        try:
+            fn = self.auto.routines.briefing_fn
+            parts.extend(fn()["lines"] if fn else [])  # the briefing's own lines (its greeting is replaced by ours)
+        except Exception as exc:
+            log.info("morning briefing unavailable: %s", exc)
+        text = " ".join(p.rstrip(".") + "." for p in parts if p)
+        return text, {"screen": "home"}
 
     def _compose(self, request: str) -> str | None:
         """Have the local model write the text for "write a letter to my manager in notepad"."""

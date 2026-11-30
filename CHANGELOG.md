@@ -1,5 +1,18 @@
 # Changelog
 
+## Study coach, dictation, screen and clipboard helpers (2026-11-30)
+- **Good morning:** "good morning" gives the weather, today's study plan and your briefing in one go.
+- **Study coach:** "quiz me on binary search" (or just "quiz me": today's topic, or your weakest one) asks a question;
+  say "my answer is ..." to have it graded kindly, "I give up" for the answer, "next question", "quiz score" for what to
+  revise. Scores stay on this PC (data/study_quiz.json).
+- **Dictation:** "start dictation" types everything you say into the window that has focus (no wake word needed);
+  "new line" / "new paragraph" work; "stop dictation" ends it. Nothing said while dictating is treated as a command.
+- **Explain my screen:** reads the screen with OCR and explains it, errors included.
+- **Clipboard helper:** "summarize / translate to Hindi / fix the grammar of / explain what I copied"; fixes and
+  translations are put back on the clipboard.
+- Speech: the wake check uses the light model and the command is heard again with the accurate one; more example
+  phrases bias recognition; every mute is logged with its cause.
+
 ## One floating companion (2026-11-30)
 - VEDA is now a single draggable, always-on-top **robot orb** (a round robot face; or an "aurora" sphere, switch with
   the Look button), a compact round orb of 60 px (in a transparent 104 px window, so its glow is never clipped square). Nothing else is on screen. It remembers where you leave it.
