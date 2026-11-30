@@ -14,6 +14,8 @@ DEFAULT_FILE = "veda.yaml"
 
 DEFAULTS: dict[str, Any] = {
     "user_name": "",
+    "persona": "jarvis",               # jarvis | friendly
+    "address": "sir",                   # what VEDA calls you ("sir", "boss", ...); empty = your name
     "reply_style": "brief",
     "paths": {
         "data_dir": "data",
@@ -29,7 +31,7 @@ DEFAULTS: dict[str, Any] = {
         "timeout_sec": 180,
     },
     "disk": {"min_free_gb": 10, "critical_free_gb": 2},
-    "hotkeys": {"push_to_talk": "ctrl+space"},
+    "hotkeys": {"push_to_talk": "ctrl+space", "mute": "ctrl+alt+m"},
     "protected_paths": [],
     "safety": {
         "second_confirm_files": 500,
@@ -66,8 +68,19 @@ DEFAULTS: dict[str, Any] = {
         "max_record_sec": 15,
         "idle_unload_sec": 300,
         "denoise": True,
+        "vad_threshold": 0.4,
+        "wake": {
+            "enabled": True,
+            "phrases": ["hey veda", "rey veda", "hey", "rey"],
+            "follow_up_sec": 30,
+            "always": False,
+            "reply": "",                        # empty = the persona's own ("Yes, sir?")
+        },
         "speak": True,
-        "max_spoken_chars": 100,
+        "max_spoken_chars": 300,                # whole sentences up to this length are spoken
+        "start_muted": False,                   # True = the mic stays off until you unmute
+        "hotkey_stops_speech": True,            # Ctrl+Space is the one thing that cuts VEDA off mid-sentence
+        "tts": {"length_scale": 1.08, "noise_scale": 0.667, "noise_w": 0.8, "sentence_pause_sec": 0.25},
         "stt": {
             "model": "whisper/base",            # detects language + transcribes English
             "models": {"te": "whisper/telugu-small-ct2", "hi": "whisper/small"},
@@ -78,7 +91,7 @@ DEFAULTS: dict[str, Any] = {
         },
         "translate_model": "nllb-200-distilled-600M-ct2",
         "voices": {
-            "en": "piper/en_US-lessac-medium.onnx",
+            "en": "piper/en_GB-alan-medium.onnx",
             "hi": "piper/hi_IN-pratham-medium.onnx",
             "te": "piper/te_IN-maya-medium.onnx",
         },

@@ -14,6 +14,13 @@ let orb = null;
 let backend = null; // child process, only if this app started it
 let quitting = false;
 
+async function toggleMute() {
+  try {
+    const r = await fetch(`${ORIGIN}/voice/mute`, { method: "POST", headers: { "Content-Type": "application/json", "X-VEDA": "1" }, body: "{}" });
+    return !!(await r.json()).muted;
+  } catch { return false; }
+}
+
 function backendUp() {
   return new Promise((resolve) => {
     const sock = net.connect({ host: BACKEND_HOST, port: BACKEND_PORT });
@@ -96,12 +103,21 @@ async function createWindows() {
 
   tray = new Tray(path.join(SHELL, "icons", "tray.png"));
   tray.setToolTip("VEDA");
-  tray.setContextMenu(Menu.buildFromTemplate([
+  const buildMenu = (muted) => Menu.buildFromTemplate([
     { label: "Open HUD", click: showHud },
     { label: "Show / hide orb", click: toggleOrb },
+    { label: muted ? "Unmute microphone" : "Mute microphone", click: async () => buildAndSet(await toggleMute()) },
     { type: "separator" },
     { label: "Quit VEDA", click: quit },
-  ]));
+  ]);
+  const buildAndSet = (muted) => {
+    tray.setContextMenu(buildMenu(muted));
+    tray.setToolTip(muted ? "VEDA (muted)" : "VEDA");
+  };
+  buildAndSet(false);
+  setInterval(async () => { // follow mute changes made from the HUD or the hotkey
+    try { buildAndSet((await (await fetch(`${ORIGIN}/voice/state`)).json()).muted); } catch { /* backend down */ }
+  }, 3000).unref();
   tray.on("click", showHud);
   if (process.env.VEDA_SHELL_DEBUG === "1") {
     global.vedaShell = { tray, hud: () => hud, orb: () => orb, showHud, toggleOrb, quit }; // for automated checks

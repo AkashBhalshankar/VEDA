@@ -37,6 +37,43 @@ function fakeConnect() {
 
 const briefing = () => Promise.resolve({ greeting: "Good evening, Akash.", lines: ["Health score 75/100", "1 alert"] });
 
+describe("HUD mute button", () => {
+  it("works in the real app, where no post function is passed in (uses fetch with the CSRF header)", async () => {
+    const live = fakeConnect();
+    const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ muted: true }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Hud connect={live.connect} loadBriefing={briefing} />);
+    live.send({ type: "voice_state", state: "idle" });
+    fireEvent.click(screen.getByTestId("mute"));
+    const [url, init] = fetchMock.mock.calls.find(([u]) => u === "/voice/mute");
+    expect(init.method).toBe("POST");
+    expect(init.headers["X-VEDA"]).toBe("1");
+    expect(JSON.parse(init.body)).toEqual({ muted: true });
+    vi.unstubAllGlobals();
+  });
+
+  it("is hidden while voice is off, toggles the mic through the API and follows mute events", async () => {
+    const live = fakeConnect();
+    const post = vi.fn(() => Promise.resolve({ muted: true }));
+    render(<Hud connect={live.connect} post={post} loadBriefing={briefing} />);
+    expect(screen.queryByTestId("mute")).toBeNull();
+    live.send({ type: "voice_state", state: "idle" });
+    const button = screen.getByTestId("mute");
+    expect(button.textContent).toBe("Mute");
+    fireEvent.click(button);
+    expect(post).toHaveBeenCalledWith("/voice/mute", { muted: true });
+    live.send({ type: "mute", muted: true });
+    live.send({ type: "voice_state", state: "muted" });
+    expect(screen.getByTestId("voice-chip").textContent).toContain("Muted");
+    expect(screen.getByTestId("mute").textContent).toBe("Unmute");
+    fireEvent.click(screen.getByTestId("mute"));
+    expect(post).toHaveBeenLastCalledWith("/voice/mute", { muted: false });
+    live.send({ type: "mute", muted: false });
+    live.send({ type: "voice_state", state: "idle" });
+    expect(screen.getByTestId("voice-chip").textContent).toContain("Hey Veda");
+  });
+});
+
 describe("HUD (S1)", () => {
   it("updates the rings live and shows score, alerts, briefing and voice chip", async () => {
     const live = fakeConnect();
@@ -118,6 +155,20 @@ describe("HUD (S1)", () => {
     expect(screen.getByText("నా కంప్యూటర్ ఆరోగ్యం ఎలా ఉంది")).toBeTruthy();
     expect(screen.getByText("CPU 12%")).toBeTruthy();
     expect(screen.getAllByText("te").length).toBe(2);
+  });
+
+  it("shows what VEDA heard, so ignored speech is never silent, then clears it", () => {
+    vi.useFakeTimers();
+    const live = fakeConnect();
+    render(<Hud connect={live.connect} post={vi.fn()} loadBriefing={briefing} />);
+    expect(screen.queryByTestId("heard")).toBeNull();
+    live.send({ type: "heard", text: "What is this system?", woke: false });
+    expect(screen.getByTestId("heard").textContent).toBe('Heard "What is this system?" - say "Hey Veda" first');
+    live.send({ type: "heard", text: "Hey Veda, clean junk", woke: true });
+    expect(screen.getByTestId("heard").textContent).toBe('Heard: "Hey Veda, clean junk"');
+    act(() => { vi.advanceTimersByTime(8100); });
+    expect(screen.queryByTestId("heard")).toBeNull();
+    vi.useRealTimers();
   });
 
   it("toggles the theme", () => {

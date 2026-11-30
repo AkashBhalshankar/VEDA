@@ -1,5 +1,17 @@
 # Changelog
 
+## Phase 3.5 - Hands-free voice, JARVIS persona, mute (2026-11-30)
+- Wake words ("Hey Veda", "Rey Veda", "Hey", "Rey"): always-listening loop with Silero VAD, a chime when it
+  wakes, a 30 s follow-up window without the wake word, and "Hey Veda, keep listening" for free conversation
+  until "go to sleep". The HUD header shows what VEDA heard, so speech is never silently ignored.
+- Small talk (greeting, thanks, feelings, bye) answers instantly; the LLM gets recent history.
+- JARVIS persona (`persona: jarvis|friendly`, `address: sir`): formal, dry wording, British male Piper voice
+  (en_GB-alan), slower and steadier speech with pauses between sentences; "Certainly, sir." before tool answers.
+- Replies are spoken as whole sentences (up to `max_spoken_chars: 300`), never cut mid-sentence; VEDA ignores
+  the mic while speaking; Ctrl+Space is the only way to cut it off (`hotkey_stops_speech`).
+- Mute: HUD button, Ctrl+Alt+M, tray menu, or "mute yourself". Muted = audio is discarded, nothing is heard.
+- `voice.debug_clips: N` keeps the last N raw clips for mic tuning (off by default).
+
 ## Phase 3 - HUD and boot screen (2026-11-30)
 - React + Tailwind HUD served by the backend at `/hud/`: live CPU/RAM/disk rings over WebSocket (2 s),
   health score with reasons, proactive alerts with action buttons, briefing card, chat with approval cards,

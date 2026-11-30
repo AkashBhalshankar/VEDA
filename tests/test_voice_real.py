@@ -95,3 +95,14 @@ def test_spoken_telugu_command_end_to_end(pipeline, pipeline_parts, tmp_path):
 
 def test_silence_is_unclear(pipeline):
     assert pipeline.process(np.zeros(32000, np.float32), Session()).unclear
+
+
+def test_wake_phrase_and_command_with_real_models(pipeline, pipeline_parts, tmp_path):
+    from veda.voice.wake import WakeDetector
+
+    detector = WakeDetector(pipeline_parts["stt"], ["hey veda", "rey veda", "hey", "rey"])
+    speech, _ = pipeline.prepare(say(pipeline_parts, "Hey Veda, clean junk", "en", tmp_path, noise=0.003))
+    wake = detector.detect(speech)
+    assert wake.woken and "junk" in wake.command.lower()
+    other, _ = pipeline.prepare(say(pipeline_parts, "The weather is nice today.", "en", tmp_path, noise=0.003))
+    assert detector.detect(other).woken is False

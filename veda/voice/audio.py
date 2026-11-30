@@ -36,6 +36,40 @@ class Recorder:
                 total += len(chunk)
         return np.concatenate(frames) if frames else np.zeros(0, dtype=np.float32)
 
+    def record_utterance(self, stop: Callable[[], bool], max_sec: float, silence_sec: float = 1.0,
+                         wait_sec: float = 6.0) -> np.ndarray:
+        """Tap-to-talk: record until the speaker pauses (energy endpointing), `stop()` is true, or `max_sec`.
+
+        The first 0.3 s set the noise floor; speech starts when a block is clearly louder; recording ends after
+        `silence_sec` of quiet once speech started, or after `wait_sec` if nobody speaks.
+        """
+        sd = self.sd or _sounddevice()
+        block_sec = self.block / self.sample_rate
+        frames: list[np.ndarray] = []
+        floor_blocks: list[float] = []
+        floor, started, quiet = None, False, 0.0
+        with sd.InputStream(samplerate=self.sample_rate, channels=1, dtype="float32", blocksize=self.block) as stream:
+            while len(frames) * block_sec < max_sec and not stop():
+                data, _overflowed = stream.read(self.block)
+                chunk = np.asarray(data, dtype=np.float32).reshape(-1)
+                frames.append(chunk)
+                rms = float(np.sqrt(np.mean(chunk**2))) if chunk.size else 0.0
+                if floor is None:
+                    floor_blocks.append(rms)
+                    if len(floor_blocks) * block_sec >= 0.3:
+                        floor = max(float(np.median(floor_blocks)), 1e-4)
+                    continue
+                if not started:
+                    if rms > max(3 * floor, floor + 0.002):
+                        started = True
+                    elif len(frames) * block_sec >= wait_sec:
+                        break
+                    continue
+                quiet = quiet + block_sec if rms < max(2 * floor, floor + 0.001) else 0.0
+                if quiet >= silence_sec:
+                    break
+        return np.concatenate(frames) if frames else np.zeros(0, dtype=np.float32)
+
 
 class Player:
     """Plays clips one after another on a background thread, so speech can start while the rest is prepared.

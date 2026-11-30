@@ -174,6 +174,7 @@ def test_websocket_streams_metrics_and_events(app_parts):
     c, hub = app_parts["client"], app_parts["hub"]
     with c.websocket_connect("/ws") as ws:
         assert ws.receive_json() == {"type": "voice_state", "state": "off"}
+        assert ws.receive_json() == {"type": "mute", "muted": False}
         first = ws.receive_json()
         assert first["type"] == "metrics" and first["disk"] == 98 and first["alerts"]
         hub.set_voice_state("listening")
@@ -214,7 +215,19 @@ def test_metrics_briefing_status_voice_endpoints(app_parts, monkeypatch):
     monkeypatch.setattr("veda.doctor.check_mic", lambda: CheckResult("microphone", "ok", "mic"))
     st = c.get("/status").json()
     assert st["ok"] and len(st["checks"]) == 6
-    assert c.get("/voice/state").json() == {"state": "off"}
+    assert c.get("/voice/state").json() == {"state": "off", "muted": False}
+
+
+def test_mute_endpoint_sets_toggles_and_needs_the_csrf_header(app_parts):
+    c = app_parts["client"]
+    assert c.post("/voice/mute", json={"muted": True}).status_code == 403
+    assert c.post("/voice/mute", json={"muted": True}, headers=H).json() == {"muted": True}
+    assert c.get("/voice/state").json()["muted"] is True
+    assert c.post("/voice/mute", json={}, headers=H).json() == {"muted": False}  # no value = toggle
+    assert c.post("/voice/mute", json={"muted": "maybe"}, headers=H).status_code == 422
+    with c.websocket_connect("/ws") as ws:
+        kinds = {ws.receive_json()["type"] for _ in range(3)}
+    assert {"voice_state", "mute"} <= kinds
 
 
 def test_speak_endpoint(app_parts, cfg):
@@ -270,6 +283,7 @@ def test_voice_service_publishes_state_and_turns(cfg, app_parts):
                 pass
             return np.zeros(16000, np.float32)
 
+    cfg["voice"]["wake"]["enabled"] = False  # this test covers push-to-talk; wake mode has its own tests
     keys = iter([True, True, False])
     hub = Hub()
     pipeline = VoicePipeline(cfg, app_parts["assistant"], stt=Stt(), translator=None, speaker=Quiet(),

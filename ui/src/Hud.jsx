@@ -7,10 +7,11 @@ import Briefing from "./components/Briefing.jsx";
 import Chat from "./components/Chat.jsx";
 
 const CHIP = {
-  idle: ["Hold Ctrl+Space to talk", "bg-teal-500"],
+  idle: ["Say 'Hey Veda' or tap Ctrl+Space", "bg-teal-500"],
   listening: ["Listening...", "bg-red-400 animate-pulse-fast"],
   thinking: ["Thinking...", "bg-amber-400 animate-pulse-fast"],
   speaking: ["Speaking...", "bg-teal-500 animate-pulse-fast"],
+  muted: ["Muted - not listening", "bg-slate-400"],
   off: ["Voice off", "bg-slate-400"],
 };
 
@@ -84,9 +85,10 @@ export function useChat(post = postJson) {
   return { messages, busy, send, alertAction, approve, reject, undo, voiceTurn };
 }
 
-export default function Hud({ connect, post, loadBriefing }) {
+export default function Hud({ connect, post = postJson, loadBriefing }) {
   const chat = useChat(post);
-  const { metrics, voice, connected } = useLive(chat.voiceTurn, connect);
+  const { metrics, voice, connected, heard, muted } = useLive(chat.voiceTurn, connect);
+  const toggleMute = () => post("/voice/mute", { muted: !muted }).catch(() => {});
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || "light");
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -94,7 +96,7 @@ export default function Hud({ connect, post, loadBriefing }) {
     try { localStorage.setItem("veda-theme", next); } catch { /* private mode */ }
     setTheme(next);
   };
-  const [chipText, chipDot] = CHIP[voice] || CHIP.off;
+  const [chipText, chipDot] = CHIP[muted ? "muted" : voice] || CHIP.off;
   const m = metrics || {};
   const battery = m.battery ? `battery ${m.battery.percent}%${m.battery.plugged ? " (charging)" : ""}` : "";
 
@@ -110,6 +112,21 @@ export default function Hud({ connect, post, loadBriefing }) {
         <span className="flex items-center gap-2 rounded-full bg-white dark:bg-slate-800 px-3 py-1 text-sm shadow-sm" data-testid="voice-chip">
           <span className={`h-2.5 w-2.5 rounded-full ${chipDot}`} />{chipText}
         </span>
+        {heard && (
+          <span className="max-w-[40ch] truncate text-sm text-slate-500 dark:text-slate-400" data-testid="heard"
+            title={heard.text} role="status">
+            {heard.woke ? `Heard: "${heard.text}"` : `Heard "${heard.text}" - say "Hey Veda" first`}
+          </span>
+        )}
+        {voice !== "off" && (
+          <button onClick={toggleMute} aria-pressed={muted} data-testid="mute"
+            title="Mute / unmute the microphone (Ctrl+Alt+M)"
+            className={`rounded-full px-3 py-1 text-sm font-medium ${muted
+              ? "bg-red-500 text-white hover:bg-red-600"
+              : "bg-white text-slate-700 shadow-sm hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"}`}>
+            {muted ? "Unmute" : "Mute"}
+          </button>
+        )}
         <button onClick={toggleTheme} className="rounded-full px-3 py-1 text-sm hover:bg-slate-200 dark:hover:bg-slate-700" aria-label="toggle theme">
           {theme === "dark" ? "Light" : "Dark"}
         </button>

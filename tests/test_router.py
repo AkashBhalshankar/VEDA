@@ -32,6 +32,8 @@ from veda.agent.router import extract_path, route
     ("how's the laptop", "system_health"),
     ("what is eating my disc?", "disk_usage"),  # Whisper small spells it "disc"
     ("how much free space do I have", "disk_usage"),
+    ("What's eating my dish?", "disk_usage"),  # quiet-mic mishearings measured with Whisper
+    ("please clean jump", "clean_junk"),
     ("battery?", "system_health"),
     ("yes, do it", "confirm"),
     ("go ahead", "confirm"),
@@ -69,3 +71,16 @@ def test_extract_path_variants():
     assert extract_path("scan drive e") == "E:\\"
     assert extract_path("what about d:") == "D:\\"
     assert extract_path("no path here") is None
+
+
+@pytest.mark.parametrize("text", ["mute yourself", "Just mute yourself currently because I'm working", "mute",
+                                  "please mute", "mute the mic", "go mute", "turn off the microphone"])
+def test_mute_phrases(text):
+    intent = route(text)
+    assert intent and intent.name == "smalltalk" and intent.args == {"kind": "mute"}
+
+
+@pytest.mark.parametrize("text", ["unmute", "what is mute", "mutex"])
+def test_mute_phrases_do_not_overmatch(text):
+    intent = route(text)
+    assert not (intent and intent.args.get("kind") == "mute")

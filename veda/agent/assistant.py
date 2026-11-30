@@ -9,6 +9,7 @@ from typing import Any
 from veda.agent.graph import LlmAgent
 from veda.agent.registry import Registry
 from veda.agent.router import route
+from veda.persona import smalltalk
 from veda.safety import Safety
 
 log = logging.getLogger("veda.assistant")
@@ -16,6 +17,7 @@ log = logging.getLogger("veda.assistant")
 HELP = ("Try: \"what's eating my disk?\", \"clean junk\", \"find duplicates in D:\\\\\", \"old files\", "
         "\"system health\", \"top processes\", \"startup apps\", \"kill notepad\", then \"yes, do it\" or "
         "\"undo that\".")
+
 
 
 @dataclass
@@ -66,9 +68,16 @@ class Assistant:
             return Reply(out.message, name, data=out.to_dict())
         if name == "help":
             return Reply(HELP, name)
+        if name == "smalltalk":
+            return self._smalltalk(intent.args["kind"], session)
         if intent is not None:
             return self._tool_reply(name, self.registry.call(name, intent.args), session)
         return self._llm(text, session)
+
+    def _smalltalk(self, kind: str, session: Session) -> Reply:
+        """Instant in-character replies (no LLM wait on a CPU-only laptop); rotates phrasing for variety."""
+        text = smalltalk(self.cfg, kind, len(session.history))
+        return Reply(text, "smalltalk", data={"kind": kind})
 
     def approve(self, action_id: int, session: Session, second: bool = False) -> Reply:
         """Approve a specific proposal (web button)."""
@@ -94,7 +103,7 @@ class Assistant:
     def _llm(self, text: str, session: Session) -> Reply:
         self.registry.last_proposal = None
         try:
-            answer = self.llm.run(text)
+            answer = self.llm.run(text, session.history)
         except Exception as exc:  # Ollama down, timeout, bad tool call
             log.warning("LLM fallback failed: %s", exc)
             return Reply("I couldn't reach the language model (is Ollama running?). " + HELP, "llm_error")

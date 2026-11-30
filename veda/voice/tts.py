@@ -30,6 +30,7 @@ def speakable(text: str) -> str:
 class Speaker:
     def __init__(self, cfg: dict, player: Any, loader: Callable[[Path], Any] | None = None):
         voice = cfg["voice"]
+        self.tts = voice.get("tts") or {}
         load = loader or piper_loader
         models_dir = Path(voice["models_dir"])
         self.player = player
@@ -38,10 +39,27 @@ class Speaker:
 
     def synthesize(self, text: str, lang: str) -> tuple[np.ndarray, int]:
         holder = self.voices.get(lang) or self.voices["en"]
-        chunks = list(holder.get().synthesize(text))
+        chunks = list(holder.get().synthesize(text, self._syn_config()))
         if not chunks:
             return np.zeros(0, dtype=np.int16), 22050
-        return np.concatenate([c.audio_int16_array for c in chunks]), int(chunks[0].sample_rate)
+        rate = int(chunks[0].sample_rate)
+        gap = np.zeros(int(rate * float(self.tts.get("sentence_pause_sec", 0.25))), dtype=np.int16)
+        parts: list[np.ndarray] = []
+        for chunk in chunks:  # a short pause between sentences sounds like a person, not a stream
+            if parts:
+                parts.append(gap)
+            parts.append(chunk.audio_int16_array)
+        return np.concatenate(parts), rate
+
+    def _syn_config(self) -> Any:
+        """Voice character: slower and steadier reads clearer and less robotic."""
+        try:
+            from piper import SynthesisConfig
+        except ImportError:  # old piper: use the voice's own defaults
+            return None
+        return SynthesisConfig(length_scale=float(self.tts.get("length_scale", 1.08)),
+                               noise_scale=float(self.tts.get("noise_scale", 0.667)),
+                               noise_w_scale=float(self.tts.get("noise_w", 0.8)))
 
     def speak(self, text: str, lang: str) -> None:
         """Start speaking (non-blocking); the player can stop it."""

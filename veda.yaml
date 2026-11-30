@@ -1,6 +1,8 @@
 # VEDA configuration. Relative paths resolve against this file's folder.
 # ~ and environment variables (%VAR% or $VAR) are expanded.
 user_name: Akash
+persona: jarvis               # jarvis | friendly
+address: sir                  # what VEDA calls you: sir, boss, ... (empty = your name)
 reply_style: brief            # brief | detailed
 
 paths:
@@ -27,6 +29,7 @@ disk:
 
 hotkeys:
   push_to_talk: ctrl+space
+  mute: ctrl+alt+m            # mute / unmute the microphone (also the HUD button and the tray menu)
 
 protected_paths: []           # extra folders VEDA must never touch (Phase 1 safety layer)
 
@@ -64,9 +67,25 @@ voice:
   language: auto              # auto = detect each time; set te (or en, hi) to skip detection, ~0.75 s faster
   max_record_sec: 15          # push-to-talk limit
   idle_unload_sec: 300        # free RAM when voice is idle
-  denoise: true               # light spectral gating (numpy)
+  denoise: true               # light spectral gating (numpy), used only if it keeps the detected speech
+  vad_threshold: 0.4          # speech detection sensitivity (lower = picks up quieter speech)
+  wake:                       # hands-free: say a wake phrase, then just talk
+    enabled: true
+    phrases: ["hey veda", "rey veda", "hey", "rey"]   # plain "hey"/"rey" also wake VEDA when others say them
+    follow_up_sec: 30         # after a reply, keep listening this long without the wake phrase
+    always: false             # true = no wake word at all, VEDA answers everything it hears (set it only when alone)
+                              # (or say "Hey Veda, keep listening" any time; "go to sleep" ends it)
+    reply: ""                 # said when you only call its name (empty = persona default, "Yes, sir?")
+  debug_clips: 0              # set to N to keep the last N raw clips in data/voice-debug/ when tuning the mic
   speak: true
-  max_spoken_chars: 100       # longer replies: first part spoken, rest on screen
+  max_spoken_chars: 300       # whole sentences up to this length are spoken, the rest stays on screen
+  start_muted: false          # true = mic stays off until you unmute
+  hotkey_stops_speech: true   # Ctrl+Space is the one thing that cuts VEDA off mid-sentence
+  tts:                        # voice character: slower + steadier = clearer, less robotic
+    length_scale: 1.08        # 1.0 = default speed, higher = slower
+    noise_scale: 0.667
+    noise_w: 0.8
+    sentence_pause_sec: 0.25
   stt:
     model: whisper/base                       # language detection + English (~1.8 s)
     models: {te: whisper/telugu-small-ct2, hi: whisper/small}
@@ -76,7 +95,7 @@ voice:
     max_no_speech_prob: 0.6
   translate_model: nllb-200-distilled-600M-ct2
   voices:
-    en: piper/en_US-lessac-medium.onnx
+    en: piper/en_GB-alan-medium.onnx      # British male (JARVIS-like); en_US-lessac-medium is the old one
     hi: piper/hi_IN-pratham-medium.onnx
     te: piper/te_IN-maya-medium.onnx
 

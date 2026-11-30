@@ -21,6 +21,7 @@ from veda.config import load_config  # noqa: E402
 
 PIPER = "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
 VOICES = {
+    "en_GB-alan-medium": "en/en_GB/alan/medium/",
     "en_US-lessac-medium": "en/en_US/lessac/medium/",
     "hi_IN-pratham-medium": "hi/hi_IN/pratham/medium/",
     "te_IN-maya-medium": "te/te_IN/maya/medium/",

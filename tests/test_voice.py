@@ -7,12 +7,13 @@ import numpy as np
 import pytest
 
 from tests.conftest import make_file
+from veda import persona
 from veda.agent.assistant import Assistant, Session
 from veda.agent.registry import Registry
 from veda.voice.audio import Player, Recorder
 from veda.voice.denoise import denoise
 from veda.voice.lazy import Lazy
-from veda.voice.pipeline import UNCLEAR, VoicePipeline, format_turn, run_loop, spoken_summary
+from veda.voice.pipeline import VoicePipeline, format_turn, run_loop, spoken_summary
 from veda.voice.stt import SpeechToText, pick_language
 from veda.voice.translate import Translator, detect_script
 from veda.voice.tts import Speaker, speakable
@@ -223,26 +224,21 @@ def test_player_survives_missing_audio_device():
     p.stop()
 
 
-def test_split_for_speech_and_streamed_reply(cfg, assistant, monkeypatch):
+def test_reply_is_one_smooth_clip_and_llm_questions_get_a_heads_up(cfg, assistant, monkeypatch):
     from veda.tools import health
-    from veda.voice.pipeline import split_for_speech
 
-    line = "CPU 21%, RAM 63%, disks C:\\ 98%, D:\\ 50%, battery 100% (charging), up 31 days."
-    parts = split_for_speech(line)
-    assert parts == ["CPU 21%, RAM 63%, disks C:\\ 98%, D:\\ 50%,", "battery 100% (charging), up 31 days."]
-    assert split_for_speech("One. Two!") == ["One.", "Two!"] and split_for_speech("  ") == []
     monkeypatch.setattr(health, "snapshot", lambda: {"cpu_percent": 21, "ram": {"percent": 63}, "disks": [
         {"mount": "C:\\", "percent": 98}, {"mount": "D:\\", "percent": 50}], "battery": {"percent": 100,
         "plugged": True}, "uptime_sec": 60})
     spk = FakeSpeaker()
     turn = make_pipeline(cfg, assistant, transcript("system health", "te"), speaker=spk).process(
         np.zeros(SR), Session())
-    assert len(spk.said) == 2 and all(lang == "te" for _, lang in spk.said)
-    assert turn.spoken == " ".join(text for text, _ in spk.said)
+    assert len(spk.said) == 1 and spk.said[0] == (turn.spoken, "te")  # one clip, no gaps
     assert 0 <= turn.timings["first_audio"] <= turn.timings["total"]
     assert "speaking after" in format_turn(turn)
-
-
+    spk2 = FakeSpeaker()
+    make_pipeline(cfg, assistant, transcript("write me a poem"), speaker=spk2).process(np.zeros(SR), Session())
+    assert spk2.said[0] == ("One moment, sir.", "en")  # heads-up before the slow LLM
 def test_lazy_loads_once_and_unloads_when_idle():
     now, loads = [0.0], []
     lazy = Lazy("m", lambda: loads.append(1) or "model", clock=lambda: now[0])
@@ -356,7 +352,8 @@ def test_detect_script():
 
 
 class FakeVoice:
-    def synthesize(self, text):
+    def synthesize(self, text, syn_config=None):
+        self.syn_config = syn_config
         return iter([NS(audio_int16_array=np.ones(5, np.int16), sample_rate=22050),
                      NS(audio_int16_array=np.ones(3, np.int16), sample_rate=22050)])
 
@@ -366,9 +363,10 @@ def test_speaker_synthesizes_and_plays_with_language_fallback(cfg):
     loaded = []
     sp = Speaker(cfg, Player(sd=sd), loader=lambda p: loaded.append(p.name) or FakeVoice())
     audio, rate = sp.synthesize("hello", "xx")  # unknown language -> English voice
-    assert audio.size == 8 and rate == 22050 and loaded == ["en_US-lessac-medium.onnx"]
+    pause = int(22050 * 0.25)  # silence between sentences
+    assert audio.size == 8 + pause and rate == 22050 and loaded == ["en_GB-alan-medium.onnx"]
     sp.speak("CPU 12%", "te")
-    assert sd.played == [(8, 22050)] and loaded[-1] == "te_IN-maya-medium.onnx"
+    assert sd.played == [(8 + int(22050 * 0.25), 22050)] and loaded[-1] == "te_IN-maya-medium.onnx"
     sp.speak("   ", "en")
     assert len(sd.played) == 1
 
@@ -377,9 +375,13 @@ def test_speakable_and_spoken_summary():
     assert speakable("Dry run: 3 files, 1.5 GB -> Recycle Bin. CPU 12%") == \
         "Dry run: 3 files, 1.5 gigabytes to Recycle Bin. CPU 12 percent"
     assert spoken_summary("One line.", 160) == "One line."
-    assert spoken_summary("Header\n  1. item", 160) == "Header Details are on screen."
-    long = spoken_summary("word " * 60, 40)
-    assert len(long) < 80 and long.endswith("... Details are on screen.")
+    assert spoken_summary("Header\n  1. item", 160) == "Header. The details are on screen."
+    # whole sentences only: never cut in the middle of one
+    text = "First sentence here. Second sentence follows. Third one is longer than the limit allows."
+    assert spoken_summary(text, 40) == "First sentence here. The details are on screen."
+    assert spoken_summary(text, 60) == "First sentence here. Second sentence follows. The details are on screen."
+    one_long = spoken_summary("word " * 60 + "end.", 40)  # a single long sentence is still spoken whole
+    assert one_long.startswith("word ") and one_long.endswith("end.") and "..." not in one_long
     assert spoken_summary("", 10) == ""
 
 
@@ -390,7 +392,7 @@ def test_english_turn_reaches_assistant_and_is_spoken(cfg, assistant):
     p = make_pipeline(cfg, assistant, transcript("clean junk"), speaker=spk)
     turn = p.process(np.zeros(SR), Session())
     assert turn.reply.startswith("Dry run: 1 files") and turn.proposal
-    assert spk.said[0][1] == "en" and spk.said[0][0].startswith("Dry run")
+    assert spk.said[0][1] == "en" and spk.said[0][0].startswith("Right away, sir. Dry run")
     assert "you (en)> clean junk" in format_turn(turn) and turn.timings["total"] >= 0
 
 
@@ -421,7 +423,8 @@ def test_unclear_audio_asks_to_repeat_or_type(cfg, assistant):
     spk = FakeSpeaker()
     turn = make_pipeline(cfg, assistant, transcript("mumble", confident=False), speaker=spk).process(
         np.zeros(SR), Session())
-    assert turn.unclear and turn.reply == UNCLEAR and spk.said == [(UNCLEAR, "en")]
+    unclear = persona.line(cfg, "unclear")
+    assert turn.unclear and turn.reply == unclear and spk.said == [(unclear, "en")]
     silent = VoicePipeline(cfg, assistant, stt=FakeStt(None), translator=FakeTranslator(), speaker=FakeSpeaker(),
                            player=FakePlayer(), vad=lambda a: np.zeros(0, np.float32), denoiser=lambda a: a)
     assert silent.process(np.zeros(SR), Session()).unclear
@@ -473,8 +476,8 @@ def test_push_to_talk_loop_with_typed_fallback(cfg, assistant):
     run_loop(p, Session(), Rec(), lambda hk: next(keys, False), "ctrl+space", shown.append,
              lambda prompt: next(typed, ""), should_stop=lambda: next(ticks) > 12, sleep=lambda s: None)
     out = "\n".join(shown)
-    assert "Hold ctrl+space" in out and out.count("listening...") == 2
-    assert UNCLEAR in out and "you (en)> system health?" in out and "Try:" in out
+    assert "Hold ctrl+space while speaking" in out and out.count("listening...") == 2
+    assert persona.line(cfg, "unclear") in out and "you (en)> system health?" in out and "Try:" in out
     assert player.stopped == 2  # each key press interrupts speech
 
 
@@ -489,7 +492,7 @@ def test_cli_voice_file_and_loop(cfg, assistant, monkeypatch, capsys):
     deps = {"recorder": None, "is_pressed": lambda hk: False, "read_typed": input,
             "should_stop": iter([False, True]).__next__, "sleep": lambda s: None}
     assert main_mod.run_voice(cfg, None, no_speak=True, pipeline=p, loop_deps=deps) == 0
-    assert cfg["voice"]["speak"] is False and "Hold ctrl+space" in capsys.readouterr().out
+    assert cfg["voice"]["speak"] is False and "Hold ctrl+space while speaking" in capsys.readouterr().out
 
 
 def test_doctor_reports_voice_models(cfg, tmp_path):
@@ -501,3 +504,118 @@ def test_doctor_reports_voice_models(cfg, tmp_path):
     for rel in missing.data["missing"]:
         make_file(tmp_path / "empty-models" / rel)
     assert check_voice_models(cfg).status == "ok"
+
+
+# ---- quiet mics, tap-to-talk, mic test --------------------------------------------------------------
+
+def test_auto_gain_boosts_quiet_audio_only():
+    from veda.voice.pipeline import auto_gain
+
+    quiet = tone(0.5, amp=0.02)
+    boosted, gain = auto_gain(quiet)
+    assert gain == pytest.approx(12.0) and np.abs(boosted).max() == pytest.approx(0.24, rel=0.01)
+    loud, gain2 = auto_gain(tone(0.5, amp=0.8))
+    assert gain2 == 1.0 and np.abs(loud).max() == pytest.approx(0.8, rel=0.01)
+    assert auto_gain(np.zeros(100, np.float32))[1] == 1.0
+
+
+def test_prepare_detects_speech_before_denoising(cfg, assistant):
+    seen = []
+
+    def vad(a):  # like the real VAD: silence -> no speech
+        seen.append(float(np.abs(a).max()))
+        return a[: len(a) // 2] if np.abs(a).max() > 0 else np.zeros(0, np.float32)
+
+    p = VoicePipeline(cfg, assistant, stt=FakeStt(None), translator=FakeTranslator(), speaker=FakeSpeaker(),
+                      player=FakePlayer(), vad=vad, denoiser=lambda a: a * 0)  # a denoiser that eats everything
+    speech, stats = p.prepare(tone(1.0, amp=0.05))
+    assert seen[0] == pytest.approx(0.6, rel=0.01)  # VAD ran on the boosted original
+    assert speech.size == SR // 2  # the destructive denoise output was not used
+    assert np.abs(speech).max() == pytest.approx(0.05, rel=0.02)  # Whisper gets the original level, not the boost
+    assert stats["gain"] == 12.0 and stats["speech_seconds"] == 0.5 and stats["seconds"] == 1.0
+
+
+class ScriptedStream:
+    """Mic stream returning blocks with given RMS levels, then silence."""
+
+    def __init__(self, levels):
+        self.levels = list(levels)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, n):
+        level = self.levels.pop(0) if self.levels else 0.001
+        return np.full((n, 1), level, np.float32), False
+
+
+class ScriptedSd(FakeSd):
+    def __init__(self, levels):
+        super().__init__()
+        self.levels = levels
+
+    def InputStream(self, **kw):
+        return ScriptedStream(self.levels)
+
+
+def test_tap_mode_stops_after_a_pause():
+    # 0.3 s quiet (floor), 1 s speech, then quiet: stops ~1 s after speech ends
+    levels = [0.001] * 6 + [0.05] * 20
+    audio = Recorder(sd=ScriptedSd(levels)).record_utterance(lambda: False, max_sec=15)
+    assert 2.2 <= audio.size / SR <= 2.5
+
+
+def test_tap_mode_gives_up_when_nobody_speaks_and_honours_stop():
+    audio = Recorder(sd=ScriptedSd([0.001] * 1000)).record_utterance(lambda: False, max_sec=15, wait_sec=2)
+    assert audio.size / SR == pytest.approx(2.0, abs=0.06)
+    calls = iter([False] * 10 + [True])
+    stopped = Recorder(sd=ScriptedSd([0.05] * 1000)).record_utterance(lambda: next(calls), max_sec=15)
+    assert stopped.size == 10 * 800
+
+
+def test_loop_switches_to_tap_mode_on_a_short_press(cfg, assistant):
+    class Rec:
+        def __init__(self):
+            self.utterances = 0
+
+        def record(self, keep_going, max_sec):
+            keep_going()
+            return np.zeros(800, np.float32)  # 0.05 s: a tap
+
+        def record_utterance(self, stop, max_sec):
+            self.utterances += 1
+            return np.zeros(SR, np.float32)
+
+    rec, shown = Rec(), []
+    p = make_pipeline(cfg, assistant, transcript("help"))
+    keys = iter([True, False, False, False])
+    ticks = iter(range(10))
+    run_loop(p, Session(), rec, lambda hk: next(keys, False), "ctrl+space", shown.append, lambda pr: "",
+             should_stop=lambda: next(ticks) > 2, sleep=lambda s: None)
+    assert rec.utterances == 1 and any("tap mode" in s for s in shown) and any("Try:" in s for s in shown)
+
+
+def test_mic_test_reports_level_speech_and_transcript(cfg, assistant, capsys):
+    from veda.main import run_mic_test
+
+    class Rec:
+        def __init__(self, audio):
+            self.audio = audio
+
+        def record(self, keep_going, max_sec):
+            return self.audio
+
+    clock = iter(range(100)).__next__
+    p = make_pipeline(cfg, assistant, transcript("how is my computer doing"))
+    assert run_mic_test(cfg, pipeline=p, recorder=Rec(tone(1.0, amp=0.05)), clock=clock) == 0
+    out = capsys.readouterr().out
+    assert "boost x12.0" in out and "Heard (en, clear): how is my computer doing" in out
+    assert run_mic_test(cfg, pipeline=p, recorder=Rec(np.zeros(SR, np.float32)), clock=clock) == 1
+    assert "almost) silence" in capsys.readouterr().out
+    silent_vad = VoicePipeline(cfg, assistant, stt=FakeStt(None), translator=FakeTranslator(), speaker=FakeSpeaker(),
+                               player=FakePlayer(), vad=lambda a: np.zeros(0, np.float32), denoiser=lambda a: a)
+    assert run_mic_test(cfg, pipeline=silent_vad, recorder=Rec(tone(1.0)), clock=clock) == 1
+    assert "No speech detected" in capsys.readouterr().out

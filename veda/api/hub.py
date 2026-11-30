@@ -20,6 +20,7 @@ class Hub:
         self._seq = 0
         self._ev_lock = threading.Lock()
         self.voice_state = "off"
+        self.muted = False
 
     @property
     def seq(self) -> int:
@@ -37,6 +38,17 @@ class Hub:
     def set_voice_state(self, state: str) -> None:
         self.voice_state = state
         self.publish({"type": "voice_state", "state": state})
+
+
+    def set_muted(self, muted: bool) -> bool:
+        """Mute / unmute the microphone (VEDA hears nothing while muted)."""
+        self.muted = bool(muted)
+        log.info("microphone %s", "muted" if self.muted else "unmuted")
+        self.publish({"type": "mute", "muted": self.muted})
+        return self.muted
+
+    def toggle_mute(self) -> bool:
+        return self.set_muted(not self.muted)
 
 
 class VoiceService:
@@ -65,12 +77,19 @@ class VoiceService:
         from veda.voice.pipeline import run_loop
 
         try:
-            if self.recorder is None or self.is_pressed is None:
+            if self.is_pressed is None:
                 import keyboard
 
+                self.is_pressed = keyboard.is_pressed
+            if self.pipeline.opts.get("start_muted"):
+                self.hub.set_muted(True)
+            if (self.pipeline.opts.get("wake") or {}).get("enabled"):
+                self._run_wake()
+                return
+            if self.recorder is None:
                 from veda.voice.audio import Recorder
 
-                self.recorder, self.is_pressed = Recorder(), keyboard.is_pressed
+                self.recorder = Recorder()
             run_loop(self.pipeline, self.session, self.recorder, self.is_pressed, self.hotkey,
                      show=lambda text: log.info("voice: %s", text.splitlines()[0] if text else ""),
                      read_typed=lambda prompt: "",  # in the HUD the user types in the chat box instead
@@ -80,3 +99,20 @@ class VoiceService:
             log.exception("voice service stopped")
         finally:
             self.hub.set_voice_state("off")
+
+    def _run_wake(self) -> None:
+        """Hands-free mode: always listening for the wake phrase (push-to-talk still works)."""
+        from veda.voice.wake import MicStream, run_wake_loop
+
+        mic = self.recorder if hasattr(self.recorder, "read") else MicStream()
+        try:
+            run_wake_loop(self.pipeline, self.session, mic, self.is_pressed, self.hotkey,
+                          show=lambda text: log.info("voice: %s", text.splitlines()[0] if text else ""),
+                          should_stop=self._stop.is_set, on_state=self.hub.set_voice_state, on_turn=self._on_turn,
+                          on_heard=lambda text, woke: self.hub.publish({"type": "heard", "text": text, "woke": woke}),
+                          lock=self.hub.lock, is_muted=lambda: self.hub.muted,
+                          mute_hotkey=str((self.pipeline.cfg.get("hotkeys") or {}).get("mute") or ""),
+                          toggle_mute=self.hub.toggle_mute)
+        finally:
+            if hasattr(mic, "close"):
+                mic.close()

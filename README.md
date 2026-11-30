@@ -68,6 +68,9 @@ python -m veda serve --voice                 # or just the backend: HUD at http:
   it, install the Windows SDK and run `cd ui; npx tauri build --no-bundle` from PowerShell.
 
 ## Voice
+Hands-free by default: say **"Hey Veda"** (chime), then talk. "Hey Veda, keep listening" lets you chat without the
+wake word until you say "go to sleep". **Mute** with the HUD button, **Ctrl+Alt+M**, the tray menu or "mute
+yourself". VEDA speaks like JARVIS (`persona: jarvis`, `address: sir` in `veda.yaml`; `persona: friendly` for casual).
 ```powershell
 python scripts\setup_voice_models.py          # once: Whisper base/small + Piper voices (~0.8 GB)
 powershell -ExecutionPolicy Bypass -File scripts\convert_models.ps1   # once: Telugu Whisper + NLLB

@@ -97,6 +97,26 @@ class SpeechToText:
         log.info("stt %s (%.2f) via %s in %.1fs, logprob %.2f: %s", lang, prob, used, result.seconds, avg, text)
         return result
 
+    def transcribe_as(self, audio: np.ndarray, language: str) -> Transcript:
+        """One fast pass with the base model in a fixed language (used to check for the wake phrase)."""
+        start = self.clock()
+        segments, _ = self.base.get().transcribe(audio, language=language, beam_size=1, without_timestamps=True,
+                                                 condition_on_previous_text=False)
+        segs = list(segments)
+        text = " ".join(s.text.strip() for s in segs).strip()
+        avg = float(np.mean([s.avg_logprob for s in segs])) if segs else -10.0
+        no_speech = float(max((s.no_speech_prob for s in segs), default=1.0))
+        return Transcript(text, language, 1.0, avg, no_speech, self.opts["model"], bool(text),
+                          self.clock() - start)
+
+    def detect_language(self, audio: np.ndarray) -> str:
+        """Most likely allowed language (forced language from config wins)."""
+        if self.forced:
+            return self.forced
+        lang, _prob, probs = self.base.get().detect_language(audio)
+        best = max(self.languages, key=lambda code: dict(probs).get(code, 0.0))
+        return best
+
     def release_idle(self, idle_sec: float) -> None:
         for lazy in [self.base, *self.by_lang.values()]:
             lazy.release_if_idle(idle_sec)

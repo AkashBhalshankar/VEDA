@@ -46,6 +46,10 @@ class AlertIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
 
+class MuteIn(BaseModel):
+    muted: bool | None = None
+
+
 class SpeakIn(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     language: str = Field(default="en", pattern="^(en|te|hi)$")
@@ -167,7 +171,12 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
 
     @app.get("/voice/state")
     def voice_state() -> dict:
-        return {"state": hub.voice_state}
+        return {"state": hub.voice_state, "muted": hub.muted}
+
+    @app.post("/voice/mute")
+    def voice_mute(body: MuteIn) -> dict:
+        """Mute or unmute the microphone; `muted` omitted = toggle."""
+        return {"muted": hub.toggle_mute() if body.muted is None else hub.set_muted(body.muted)}
 
     @app.post("/speak")
     def speak(body: SpeakIn) -> dict:
@@ -201,6 +210,7 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
         interval = float(cfg["hud"]["interval_sec"])
         last_seq, next_metrics = hub.seq, 0.0
         await websocket.send_json({"type": "voice_state", "state": hub.voice_state})
+        await websocket.send_json({"type": "mute", "muted": hub.muted})
         try:
             while True:
                 now = time.monotonic()

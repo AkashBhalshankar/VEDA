@@ -18,8 +18,26 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b", _I)),
     ("confirm_again", re.compile(r"\bconfirm again\b|\byes,?\s+really\b|\bi'?m sure\b", _I)),
     ("confirm", re.compile(r"^\W*(yes|yeah|yep|ok(ay)?|sure|go ahead|do it|confirm(ed)?|approve[d]?)\b", _I)),
+    ("smalltalk:greeting", re.compile(
+        r"^\W*(hi|hello|hey|hai|yo|namaste|namaskaram|good (morning|afternoon|evening))\W*(there|veda)?\W*$", _I)),
+    ("smalltalk:how_are_you", re.compile(
+        r"\bhow (are|r) (you|u)\b|\bhow'?re you\b|^\W*what'?s up\W*(veda)?\W*$|\bhow'?s it going\b"
+        r"|\bhow is it going\b", _I)),
+    ("smalltalk:who", re.compile(r"\bwho are you\b|\bwhat('?s| is) your name\b", _I)),
+    ("smalltalk:keep_listening", re.compile(
+        r"\b(keep listening|stay awake|stay with me|let'?s (talk|chat)|talk to me|keep talking|listen to me|"
+        r"conversation mode)\b", _I)),
+    ("smalltalk:mute", re.compile(
+        r"\bmute (yourself|your mic|the mic|the microphone|the assistant)\b|^\W*(please )?mute( now)?(\W+veda)?\W*$|"
+        r"\bgo (on )?mute\b|\bturn (off|the mic off) (the )?(mic|microphone)\b", _I)),
+    ("smalltalk:thanks", re.compile(r"^\W*(thanks|thank you|thx|thank u)\b(\W+(veda|so much|a lot))*\W*$", _I)),
+    ("smalltalk:bye", re.compile(
+        r"^\W*(bye|good ?bye|see you|good night|that'?s all|thanks?,? that'?s all|go to sleep|sleep now|"
+        r"stop listening)\b(\W+veda)?\W*$", _I)),
+    ("smalltalk:feeling", re.compile(r"\bi'?m (so |very |really )?(tired|bored|sad|stressed|exhausted|sleepy)\b", _I)),
     ("cancel", re.compile(r"^\W*(no|nope|cancel|stop|don'?t|never\s?mind|abort)\b", _I)),
-    ("clean_junk", re.compile(r"\b(clean|clear|delete|remove|empty|free up)\b.*\b(junk|temp|temporary|cache|space)\b",
+    ("clean_junk", re.compile(
+        r"\b(clean|clear|delete|remove|empty|free up)\b.*\b(junk|jump|chunk|june|temp|temporary|cache|space)\b",
                               _I)),
     ("find_junk", re.compile(r"\bjunk\b|\b(temp|temporary) files\b|\bremovable files\b", _I)),
     ("find_duplicates", re.compile(r"\bduplicat", _I)),
@@ -27,7 +45,8 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("largest_files", re.compile(r"\b(largest|biggest|huge|large)\b.*\bfiles?\b", _I)),
     ("disk_health", re.compile(r"\bsmart\b|\b(disk|drive|ssd|hdd) health\b", _I)),
     ("disk_usage", re.compile(
-        r"\beating\b.*\b(disk|disc|space|storage|drive)\b|\b(disk|disc|storage|drive)\b.*\b(usage|full|space)\b"
+        r"\b(what'?s|what is|who'?s)\b.*\beating\b|\beating\b.*\b(disk|disc|space|storage|drive)\b"
+        r"|\b(disk|disc|storage|drive)\b.*\b(usage|full|space)\b"
         r"|\bwhat'?s?\b.*\b(taking|using|hogging)\b.*\b(space|disk|disc|storage)\b|\bfree space\b"
         r"|\b(disk|disc) usage\b", _I)),
     ("temperatures", re.compile(r"\btemperatures?\b|\btemps\b|\bhow hot\b|\boverheat", _I)),
@@ -84,5 +103,7 @@ def route(text: str) -> Intent | None:
             args["sort"] = "cpu"
         if name == "kill_process":
             args["target"] = m.group("target").strip()
+        if name.startswith("smalltalk:"):
+            name, args["kind"] = name.split(":", 1)
         return Intent(name, args)
     return None

@@ -30,7 +30,37 @@ def build_parser() -> argparse.ArgumentParser:
     voice = sub.add_parser("voice", help="talk to VEDA (hold the push-to-talk hotkey)")
     voice.add_argument("--file", help="run one turn from an audio file instead of the microphone")
     voice.add_argument("--no-speak", action="store_true", help="show replies without speaking them")
+    voice.add_argument("--mic-test", action="store_true", help="record 5 seconds and show what VEDA hears")
     return parser
+
+
+def run_mic_test(cfg: dict, pipeline=None, recorder=None, seconds: float = 5.0, clock=None) -> int:
+    """Record a few seconds from the default mic and report level, detected speech and transcript."""
+    import time
+
+    from veda.voice.audio import Recorder
+
+    clock = clock or time.monotonic
+    if pipeline is None:
+        from veda.voice.pipeline import VoicePipeline
+
+        pipeline = VoicePipeline(cfg, make_assistant(cfg))
+    recorder = recorder or Recorder()
+    safe_print(f"Speak now for {seconds:.0f} seconds (e.g. 'how is my computer doing?')...")
+    end = clock() + seconds
+    audio = recorder.record(lambda: clock() < end, seconds + 1)
+    speech, stats = pipeline.prepare(audio)
+    safe_print(f"Recorded {stats['seconds']}s, level rms {stats['rms']}, peak {stats['peak']}, "
+               f"boost x{stats['gain']}, speech found {stats['speech_seconds']}s")
+    if stats["peak"] < 0.002:
+        safe_print("Mic gives (almost) silence: check Windows Settings > Privacy > Microphone, and the input device.")
+        return 1
+    if stats["speech_seconds"] < 0.3:
+        safe_print("No speech detected: speak closer/louder, or lower voice.vad_threshold in veda.yaml.")
+        return 1
+    heard = pipeline.stt.transcribe(speech)
+    safe_print(f"Heard ({heard.language}, {'clear' if heard.confident else 'unclear'}): {heard.text}")
+    return 0 if heard.confident else 1
 
 
 def run_voice(cfg: dict, file: str | None, no_speak: bool, pipeline=None, loop_deps: dict | None = None) -> int:
@@ -50,6 +80,19 @@ def run_voice(cfg: dict, file: str | None, no_speak: bool, pipeline=None, loop_d
             pipeline.player.wait()
         return 0
     deps = loop_deps or {}
+    if not deps and (cfg["voice"].get("wake") or {}).get("enabled"):
+        import keyboard
+
+        from veda.voice.wake import MicStream, run_wake_loop
+
+        mic = MicStream()
+        try:
+            run_wake_loop(pipeline, session, mic, keyboard.is_pressed, cfg["hotkeys"]["push_to_talk"], safe_print)
+        except KeyboardInterrupt:
+            safe_print("bye")
+        finally:
+            mic.close()
+        return 0
     if not deps:
         import keyboard
 
@@ -149,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve":
         return run_serve(cfg, voice=args.voice)
     if args.command == "voice":
+        if args.mic_test:
+            return run_mic_test(cfg)
         return run_voice(cfg, args.file, args.no_speak)
     return 2  # unreachable: argparse enforces a known command
 
