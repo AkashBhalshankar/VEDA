@@ -77,6 +77,11 @@ Say or type: "remind me at 5 pm to call the bank", "remind me every weekday at 8
 for 45 minutes", "mark calculus as learned", "how is my preparation going", "what should I study next". Also:
 "spent 200 on lunch", "how much did I spend this month", "journal: ...", "read my journal".
 
+## Dev mode
+"Add project D:\code\myapp", "run the tests", "make a checkpoint", "restore the checkpoint", "commit my changes",
+"push my changes" (two yeses), "explain this error", "what did I do yesterday", "generate a README", "list my
+models", "benchmark my models", "switch to model qwen2.5:3b". Every change is a dry run first and can be undone.
+
 ## Clipboard, converters, downloads, screen, vault
 "What did I copy", "copy item 2 again", "convert 5 km to miles", "what is 15 percent of 2400", "organize my
 downloads" (dry run first; "undo that" puts files back), "read my screen". Passwords: `python -m veda vault init`,

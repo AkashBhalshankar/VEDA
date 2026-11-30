@@ -107,6 +107,14 @@ rag:                          # file search ("find the invoice from March")
   exclude_names: []                         # extra file-name patterns to never index, e.g. ["*tax*"]
   top_k: 5
 
+dev:                          # developer mode: "run the tests", "commit my changes", "make a checkpoint"
+  test_timeout_sec: 600
+  test_cmd: {}                # per project if auto-detection is wrong, e.g. VEDA: ["python", "-m", "pytest", "-q"]
+  assistant:                  # optional bridge: "ask claude to ..." runs this command in the project (request text is sent to it)
+    enabled: false
+    command: ["claude", "-p"]
+    timeout_min: 15
+
 clipboard:                    # "what did I copy?" (text only, kept locally for a few days)
   enabled: true               # false = nothing is recorded
   keep_days: 7

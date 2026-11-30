@@ -73,6 +73,11 @@ DEFAULTS: dict[str, Any] = {
         "candidates": 40,
         "min_similarity": 0.55,                 # measured with nomic-embed-text: related 0.6-0.8, unrelated 0.4-0.55
     },
+    "dev": {
+        "test_timeout_sec": 600,
+        "test_cmd": {},           # per project, e.g. {"VEDA": ["python", "-m", "pytest", "-q"]}
+        "assistant": {"enabled": False, "command": ["claude", "-p"], "timeout_min": 15},
+    },
     "clipboard": {
         "enabled": True,          # remember copied text locally ("what did I copy?"); turn off to stop recording
         "keep_days": 7,
@@ -130,7 +135,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api", "voice", "rag", "clipboard", "organizer", "alerts", "hud")
+             "api", "voice", "rag", "clipboard", "organizer", "dev", "alerts", "hud")
 
 
 class ConfigError(Exception):

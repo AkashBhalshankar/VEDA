@@ -53,6 +53,9 @@ describe("HUD reminders", () => {
     expect(screen.queryByText("Snooze 10 min")).toBeNull();  // only reminders can be snoozed
     fireEvent.click(screen.getByText("Dismiss"));
     expect(screen.queryByTestId("notice")).toBeNull();
+    live.send({ type: "notice", text: "The model llama3.2:3b finished downloading." });
+    expect(screen.getByTestId("notice").textContent).toContain("VEDA");
+    expect(screen.getByTestId("notice").textContent).toContain("finished downloading");
   });
 });
 

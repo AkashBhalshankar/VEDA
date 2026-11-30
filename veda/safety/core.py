@@ -41,7 +41,7 @@ class Proposal:
     """A dry run waiting for approval."""
 
     id: int | None
-    kind: str  # "trash" | "kill" | "move"
+    kind: str  # "trash" | "kill" | "move" | "task"
     status: str  # proposed | refused | empty | applied | partial | failed | rejected | expired | undone ...
     reason: str
     items: list[dict] = field(default_factory=list)
@@ -62,6 +62,18 @@ class Proposal:
                 return f"Can't end that process: {why}."
             item = self.items[0]
             return f"End process {item['name']} (PID {item['pid']})? Say 'yes, do it' to confirm."
+        if self.kind == "task":
+            if not self.items:
+                why = self.skipped[0]["reason"] if self.skipped else "not possible"
+                return f"Can't do that: {why}."
+            item = self.items[0]
+            lines = [f"Dry run: {item['label']}"] + [f"  {line}" for line in item.get("preview", [])[:preview]]
+            tail = "Say 'yes, do it' to proceed"
+            if self.needs_second_confirm:
+                tail += " (you'll be asked twice)"
+            if item.get("undoable"):
+                tail += ", or 'undo that' afterwards to reverse it"
+            return "\n".join(lines + [tail + "."])
         if self.kind == "move":
             if self.status == "empty":
                 return "Nothing to organize."
@@ -147,6 +159,7 @@ class Safety:
         self.recycle = recycle or RecycleBin()
         self.guard = guard or PathGuard(cfg)
         self.processes = processes or PsutilProcesses()
+        self.tasks: dict[str, tuple[Any, Any]] = {}
         self.clock = clock
         self.sleep = sleep
 
@@ -198,6 +211,28 @@ class Safety:
             prop.id = self._insert(prop)
         log.info("proposed trash #%s: %d files, %d bytes, %d skipped (%s)", prop.id, len(items), total,
                  len(skipped), status)
+        return prop
+
+    def register_task(self, op: str, apply, undo=None) -> None:
+        """Teach Safety a reviewed action: apply(detail) -> (ok, message, undo_detail or None); undo(detail) -> message.
+
+        Tasks (git commit / push / restore, model switch, ...) get the same propose -> approve -> apply -> undo flow
+        as deletions, so nothing happens without the user's yes.
+        """
+        self.tasks[op] = (apply, undo)
+
+    def propose_task(self, op: str, label: str, detail: dict, preview: list[str] | None = None,
+                     second_confirm: bool = False) -> Proposal:
+        """Dry run for a registered task. Touches nothing."""
+        prop = Proposal(None, "task", "empty", label, created=self.clock(), needs_second_confirm=second_confirm)
+        if op not in self.tasks:
+            prop.skipped.append({"reason": f"unknown action '{op}'"})
+            return prop
+        prop.items = [{"op": op, "label": label, "detail": detail, "preview": preview or [],
+                       "undoable": self.tasks[op][1] is not None}]
+        prop.status = "proposed"
+        prop.id = self._insert(prop)
+        log.info("proposed task #%s: %s", prop.id, op)
         return prop
 
     def propose_move(self, moves: Iterable[tuple[str | os.PathLike, str | os.PathLike]],
@@ -272,7 +307,8 @@ class Safety:
         if prop.needs_second_confirm and not second_confirm:
             return Outcome(False, f"Large job: {prop.count} files, {human_size(prop.total_bytes)}. "
                                   "Say 'confirm again' to proceed.", action_id, needs_second_confirm=True)
-        apply = {"kill": self._apply_kill, "move": self._apply_move}.get(prop.kind, self._apply_trash)
+        apply = {"kill": self._apply_kill, "move": self._apply_move, "task": self._apply_task}.get(
+            prop.kind, self._apply_trash)
         done, failed = apply(prop)
         status = "applied" if not failed else "partial" if done else "failed"
         undo = None
@@ -280,10 +316,16 @@ class Safety:
             undo = {"op": "restore", "items": done}
         elif prop.kind == "move" and done:
             undo = {"op": "move_back", "items": done}
+        elif prop.kind == "task" and done and done[0].get("undo") is not None:
+            undo = {"op": "task_undo", "items": done}
         self._update(action_id, status=status, result={"done": done, "failed": failed}, undo=undo)
         log.info("applied #%s (%s): %d done, %d failed", action_id, prop.kind, len(done), len(failed))
         if prop.kind == "kill":
             msg = f"Ended {prop.items[0]['name']}." if done else f"Couldn't end it: {failed[0]['reason']}."
+        elif prop.kind == "task":
+            msg = done[0]["message"] if done else f"That didn't work: {failed[0]['reason']}"
+            if done and done[0].get("undo") is not None:
+                msg += " Say 'undo that' to reverse it."
         elif prop.kind == "move":
             msg = f"Moved {len(done)} files into folders."
             if failed:
@@ -344,6 +386,26 @@ class Safety:
                 failed.append({"path": item["path"], "reason": exc.strerror or str(exc)})
         return done, failed
 
+    def _apply_task(self, prop: Proposal) -> tuple[list[dict], list[dict]]:
+        item = prop.items[0]
+        entry = self.tasks.get(item["op"])
+        if entry is None:
+            return [], [{"reason": f"unknown action '{item['op']}'"}]
+        try:
+            ok, message, undo = entry[0](item["detail"])
+        except Exception as exc:  # a task failing must be reported, never crash the assistant
+            log.exception("task %s failed", item["op"])
+            return [], [{"reason": f"{type(exc).__name__}: {exc}"}]
+        if not ok:
+            return [], [{"reason": message}]
+        return [{"op": item["op"], "message": message, "undo": undo, "path": item["label"], "size": 0}], []
+
+    def _undo_task(self, item: dict) -> str:
+        entry = self.tasks.get(item["op"])
+        if entry is None or entry[1] is None:
+            raise OSError("this action cannot be undone")
+        return entry[1](item["undo"])
+
     @staticmethod
     def _move_back(item: dict) -> None:
         src, dest = Path(item["path"]), Path(item["dest"])
@@ -400,6 +462,8 @@ class Safety:
             try:
                 if undo["op"] == "move_back":
                     self._move_back(item)
+                elif undo["op"] == "task_undo":
+                    item["message"] = self._undo_task(item)
                 else:
                     self.recycle.restore(item["path"], item["deleted_after"])
                 restored.append(item)
@@ -410,7 +474,11 @@ class Safety:
         result["undo"] = {"restored": len(restored), "failed": failed}
         self._update(row["id"], status=status, result=result)
         log.info("undo #%s: %d restored, %d failed", row["id"], len(restored), len(failed))
-        msg = f"Put back {len(restored)} files." if undo["op"] == "move_back" else f"Restored {len(restored)} files."
+        if undo["op"] == "task_undo":
+            msg = restored[0]["message"] if restored else f"Couldn't undo it: {failed[0]['reason']}"
+        else:
+            msg = (f"Put back {len(restored)} files." if undo["op"] == "move_back"
+                   else f"Restored {len(restored)} files.")
         if failed:
             msg += f" {len(failed)} could not be restored."
         return Outcome(bool(restored), msg, row["id"], restored, failed)

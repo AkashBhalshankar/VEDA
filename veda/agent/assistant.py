@@ -44,6 +44,12 @@ class Assistant:
         self.safety = safety or Safety(cfg)
         self.registry = registry or Registry(cfg, self.safety)
         self.llm = llm if llm is not None else LlmAgent(cfg, self.registry)
+        self.registry.on_model_change = self._reset_llm
+
+    def _reset_llm(self) -> None:
+        """After a model switch the language-model graph is rebuilt on the next question."""
+        if hasattr(self.llm, "_graph"):
+            self.llm._graph = None
 
     def handle(self, text: str, session: Session) -> Reply:
         """Answer one message."""

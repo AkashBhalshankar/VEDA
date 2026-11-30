@@ -309,7 +309,9 @@ def build_server(cfg: dict, voice: bool, assistant=None, voice_deps: dict | None
             box["speaker"] = Speaker(cfg, Player())
         box["speaker"].speak(text, "en")
 
-    app.state.scheduler = Scheduler(prod.reminders, prod.pomodoro, Notifier(hub, cfg, prod, speak))
+    notifier = Notifier(hub, cfg, prod, speak)
+    app.state.scheduler = Scheduler(prod.reminders, prod.pomodoro, notifier)
+    assistant.registry.dev.notify = lambda text: notifier("notice", text, {})  # e.g. "the model finished downloading"
     app.state.clipboard = None
     if cfg["clipboard"].get("enabled", True):
         from veda.productivity.clip import ClipboardMonitor

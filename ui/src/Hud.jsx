@@ -134,7 +134,7 @@ export default function Hud({ connect, post = postJson, loadBriefing }) {
       {notice && (
         <div className="mx-4 sm:mx-6 mb-2 flex flex-wrap items-center gap-3 rounded-lg bg-teal-100 px-3 py-2 text-sm text-teal-900 dark:bg-teal-900/40 dark:text-teal-100"
           role="alert" data-testid="notice">
-          <span className="font-semibold">{notice.kind === "reminder" ? "Reminder" : "Focus"}</span>
+          <span className="font-semibold">{{ reminder: "Reminder", notice: "VEDA" }[notice.kind] || "Focus"}</span>
           <span className="flex-1">{notice.text}</span>
           {notice.kind === "reminder" && (
             <button className="rounded-full bg-white/70 px-3 py-0.5 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700"

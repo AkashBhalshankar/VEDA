@@ -19,7 +19,7 @@ export function useLive(onVoiceTurn, connect = connectLive, heardMs = 8000, noti
       if (msg.type === "metrics") setMetrics(msg);
       else if (msg.type === "voice_state") setVoice(msg.state);
       else if (msg.type === "mute") setMuted(!!msg.muted);
-      else if (msg.type === "reminder" || msg.type === "focus") {
+      else if (msg.type === "reminder" || msg.type === "focus" || msg.type === "notice") {
         setNotice({ kind: msg.type, text: msg.text, id: msg.id ?? null });
         clearTimeout(noticeTimer.current);
         noticeTimer.current = setTimeout(() => setNotice(null), noticeMs);

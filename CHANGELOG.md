@@ -1,5 +1,29 @@
 # Changelog
 
+## Phase 7 - Dev mode (2026-11-30)
+- Projects: "add project D:\code\myapp" (stack detected: Python, Node, Java, Rust, Go, .NET and common libraries),
+  "switch to project X" / "open X in VS Code", "remember that X uses SQLite", "what do you know about X".
+- Git safety net: "make a checkpoint" snapshots everything (untracked files too) in a hidden ref, without touching
+  your branches, staging area or files. "Restore the checkpoint" shows a dry run, makes a safety checkpoint of the
+  current state, restores, and "undo that" reverses it (files created since are never deleted).
+- "Commit my changes" (dry run, `.env`/keys/password files are always left out, "undo that" un-commits) and "push
+  my changes" (needs two yeses, never forces).
+- "Run the tests" (auto-detected: pytest, npm, Maven, Cargo, Go, .NET; or `dev.test_cmd` in veda.yaml) with a
+  one-line summary and the failing tests; "explain this error" uses the last failed run, the clipboard or pasted
+  text: instant fixes for ~25 common errors, the local model for the rest.
+- "Standup" / "what did I do yesterday" from git history; "generate a README" writes `README.draft.md` (never
+  overwrites yours).
+- Model manager: "list my models", "benchmark my models" (tokens/s on this laptop), "switch to model X" (edits
+  `ollama.brain_model`, keeps a `.bak`, undoable), "pull model X" (checks free disk, downloads in the background and
+  tells you when done).
+- Optional bridge to a coding assistant (`dev.assistant.enabled: true`, default off): "ask claude to ..." runs your
+  configured command in the project after a checkpoint, with two confirmations and undo. The request text is sent
+  to that tool.
+- Safety layer: new reviewed `task` action type (commit, push, restore, model switch/pull, assistant) with the same
+  propose / approve / undo flow as deletions. Dev tools are hidden from the language model's tool list.
+- HUD banner also shows VEDA notices (e.g. a finished model download). Fixed: a project inside another repository
+  (such as the home folder's accidental `.git`) is not treated as a repo of its own.
+
 ## Phase 6, slice C - Clipboard, vault, converters, download organizer, screen text (2026-11-30)
 - Clipboard history: "what did I copy", "find the wifi code in my clipboard", "copy item 2 again", "clear my
   clipboard history". Text only, kept locally for 7 days (200 items). Password-manager copies and password / API-key

@@ -17,7 +17,7 @@ class Intent:
 _I = re.IGNORECASE
 # Order matters: first match wins.
 _RULES: list[tuple[str, re.Pattern]] = [
-    ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b", _I)),
+    ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b(?!.*\bcheckpoint\b)", _I)),
     ("confirm_again", re.compile(r"\bconfirm again\b|\byes,?\s+really\b|\bi'?m sure\b", _I)),
     ("confirm", re.compile(r"^\W*(yes|yeah|yep|ok(ay)?|sure|go ahead|do it|confirm(ed)?|approve[d]?)\b", _I)),
     ("smalltalk:greeting", re.compile(
@@ -46,6 +46,42 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("set_reminder", re.compile(
         r"\bremind me\b|\bset (a |an |the )?(reminder|alarm|timer)\b|\bwake me up\b|^\W*(timer|reminder)\b|"
         r"\bstart (a |the )?timer\b", _I)),
+    # developer mode
+    ("dev_restore", re.compile(r"\b(restore|revert|roll ?back|go back to|undo)\b.*\bcheckpoint\b", _I)),
+    ("dev_checkpoint", re.compile(
+        r"\b(make|create|save|take|set|add)\b.*\bcheckpoint\b|\bcheckpoint (my|the|this)\b|^\W*checkpoint\b", _I)),
+    ("dev_commit", re.compile(r"^\W*(please\s+)?(git )?commit\b|\bcommit (my|the|these|all)\b|\bgit commit\b", _I)),
+    ("dev_push", re.compile(r"\bgit push\b|\bpush (my|the) (changes|commits|code|work)\b|"
+        r"^\W*(please\s+)?push(\s+(it|them|that|this|now))?\W*$", _I)),
+    ("dev_tests", re.compile(
+        r"\brun (the |my |all )?(unit )?(tests?|test suite)\b|\btest (my|the) (project|code|app)\b|"
+        r"\bare (the|my) tests (passing|green|ok)\b|^\W*(please\s+)?(run )?tests?\W*$", _I)),
+    ("dev_explain", re.compile(
+        r"\bexplain\b.*\b(error|exception|traceback|failure|stack ?trace)\b|\bwhat does (this|that|the) error mean\b|"
+        r"\bwhy did (it|the tests?|that|the build|the run) fail\b|\b(fix|debug) (this|that|the) error\b", _I)),
+    ("dev_status", re.compile(
+        r"\bgit status\b|\bwhat('s| has| have)? changed\b|\buncommitted\b|\bmy changes\b|\bwhat did i change\b", _I)),
+    ("dev_standup", re.compile(
+        r"\bstand ?up\b|\bwhat did i (do|work on|commit|ship)\b|\bprogress (summary|report)\b|\bdaily summary\b", _I)),
+    ("dev_readme", re.compile(r"\b(generate|write|draft|make|create)\b.*\breadme\b", _I)),
+    ("dev_add_project", re.compile(
+        r"\b(add|register|track)\b.*\b(project|repo|repository)\b|\bregister this (project|repo)\b", _I)),
+    ("dev_projects", re.compile(
+        r"\b(list|show|what are)\b.*\b(my )?(projects|repos|repositories)\b|\bmy projects\b", _I)),
+    ("dev_switch_project", re.compile(
+        r"\b(switch to|work on|activate|go to|open)\b.*\b(project|repo)\b|\bopen\b.*\b(vs ?code|visual studio code)\b",
+        _I)),
+    ("dev_remember", re.compile(
+        r"\bremember\b.*\b(project|repo)\b|\b(project|repo) (note|decision)\b|^\W*decision\s*:", _I)),
+    ("dev_project_info", re.compile(
+        r"\bwhat do you know about\b.*\b(project|repo)\b|\btell me about (my |the )?(project|repo)\b|"
+        r"\b(project|repo) (info|details|summary)\b", _I)),
+    ("models_benchmark", re.compile(
+        r"\bbenchmark\b|\bwhich model is (the )?fastest\b|\bhow fast (are|is) (my|the) (local )?models?\b", _I)),
+    ("models_switch", re.compile(r"\b(switch|change|use|set)\b.*\b(model|brain)\b", _I)),
+    ("models_pull", re.compile(r"\b(pull|download|install)\b.*\bmodel\b", _I)),
+    ("models_list", re.compile(r"\b(list|show|what)\b.*\b(ollama |local |installed )?models\b|\bwhich models\b", _I)),
+    ("dev_assist", re.compile(r"\b(ask|tell|have)\b.*\b(claude|coding assistant|copilot)\b", _I)),
     # clipboard, screen, downloads organizer
     ("clipboard_clear", re.compile(r"\b(clear|delete|forget|erase|wipe)\b.*\bclipboard\b", _I)),
     ("clipboard_copy", re.compile(
@@ -203,6 +239,9 @@ def route(text: str) -> Intent | None:
             continue  # "how many files..." is not a unit question: let later rules (or the LLM) have it
         if name == "calculate" and conv.calculate(text) is None:
             continue
+        if name.startswith("dev_") and name != "dev_projects" or name in ("models_benchmark", "models_switch",
+                                                                         "models_pull"):
+            args["text"] = text
         if name in ("convert_units", "calculate", "clipboard_history", "clipboard_copy"):
             args["text"] = text
         if name == "read_screen" and re.search(r"\bcopy\b", text, _I):

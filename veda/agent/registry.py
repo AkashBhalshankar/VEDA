@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, create_model
 
+from veda.dev.actions import DevActions
 from veda.productivity.actions import Productivity
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
@@ -39,6 +40,7 @@ class Tool:
     description: str
     func: Callable[..., ToolResult]
     kind: str = "read"  # read | propose
+    llm: bool = True  # False = only the rule router uses it (keeps the model's tool list short)
     params: dict[str, tuple[type, Any, str]] = field(default_factory=dict)
 
     @property
@@ -47,6 +49,12 @@ class Tool:
         fields = {name: (typ | None, Field(default=default, description=desc))
                   for name, (typ, default, desc) in self.params.items()}
         return create_model(f"{self.name}_args", **fields)
+
+
+def _takes_text(fn) -> bool:
+    import inspect
+
+    return len(inspect.signature(fn).parameters) > 0
 
 
 _PATH = (str, None, "folder to scan, e.g. D:\\ (default: home folder)")
@@ -60,6 +68,9 @@ class Registry:
         self.cfg, self.safety, self.junk_env = cfg, safety, junk_env
         self.rag = rag or RagService(cfg)
         self.prod = productivity or Productivity(cfg)
+        self.dev = DevActions(cfg, safety, get_clipboard=lambda: self.prod._backend().get_text())
+        self.dev.on_model_change = lambda: self.on_model_change and self.on_model_change()
+        self.on_model_change = None  # the assistant resets its language model here after a model switch
         self.max_files = int(cfg["scan"]["max_files"])
         self.top_n = int(cfg["scan"]["top_n"])
         self.last_proposal: Proposal | None = None
@@ -176,6 +187,7 @@ class Registry:
                  self.read_screen, params={"to_clipboard": (bool, None, "also copy the text to the clipboard")}),
             Tool("vault_info", "Explain how passwords are kept safe (they are never handled in chat or voice).",
                  self.vault_info),
+            *self._dev_tools(),
             Tool("system_health", "CPU, RAM, disks, battery and uptime.", self.system_health),
             Tool("temperatures", "CPU/system temperatures if available.", self.temperatures),
             Tool("disk_health", "SMART / disk health status.", self.disk_health),
@@ -420,6 +432,54 @@ class Registry:
                           "the language model. Use the encrypted vault in a terminal: 'python -m veda vault init' "
                           "once, then 'vault add <name>' and 'vault get <name>' (it copies the secret to your "
                           "clipboard for 20 seconds). You type the passphrase there; it is never stored.")
+
+    # ---- developer mode -------------------------------------------------------------------------
+
+    def _dev_tools(self) -> list[Tool]:
+        text = (str, None, "what the user said, or the project / model name")
+        need = (str, ..., "what the user said")
+        d = self.dev
+        specs = [
+            ("dev_projects", "List your projects and the active one.", d.projects_list, {}, "read"),
+            ("dev_add_project", "Register a project folder.", d.project_add, {"text": need}, "read"),
+            ("dev_switch_project", "Make a project active (optionally open it in VS Code).", d.project_switch,
+             {"text": need}, "read"),
+            ("dev_remember", "Remember a note or decision about a project.", d.project_remember,
+             {"text": need}, "read"),
+            ("dev_project_info", "Stack, notes and git state of a project.", d.project_info,
+             {"text": text}, "read"),
+            ("dev_status", "Git status of the active project.", d.status, {"text": text}, "read"),
+            ("dev_checkpoint", "Save a git checkpoint (snapshot) of the project.", d.checkpoint,
+             {"text": text}, "read"),
+            ("dev_restore", "Propose restoring the latest checkpoint.", d.restore, {"text": text}, "propose"),
+            ("dev_commit", "Propose committing the changes.", d.commit, {"text": text}, "propose"),
+            ("dev_push", "Propose pushing commits to the remote.", d.push, {"text": text}, "propose"),
+            ("dev_tests", "Run the project's tests.", d.tests, {"text": text}, "read"),
+            ("dev_explain", "Explain an error (last failed run, clipboard or pasted text).", d.explain,
+             {"text": text}, "read"),
+            ("dev_standup", "Summary of recent commits across projects.", d.standup, {"text": text}, "read"),
+            ("dev_readme", "Draft a README for the project (saved as README.draft.md).", d.readme,
+             {"text": text}, "read"),
+            ("models_list", "Installed Ollama models.", d.models_list, {}, "read"),
+            ("models_benchmark", "Measure how fast each local model is on this PC.", d.models_benchmark,
+             {"text": text}, "read"),
+            ("models_switch", "Propose switching the brain model.", d.models_switch, {"text": need}, "propose"),
+            ("models_pull", "Propose downloading a model.", d.models_pull, {"text": need}, "propose"),
+            ("dev_assist", "Propose asking the coding assistant to change the project.", d.assist, {"text": need},
+             "propose"),
+        ]
+        tools = []
+        for name, desc, fn, params, kind in specs:
+            tools.append(Tool(name, desc, self._dev_call(fn), kind=kind, params=dict(params), llm=False))
+        return tools
+
+    @staticmethod
+    def _dev_call(fn):
+        def call(text: str | None = None) -> ToolResult:
+            text_, data, prop = fn(text) if text is not None else fn() if not _takes_text(fn) else fn("")
+            return ToolResult(text_, data, prop)
+
+        return call
 
     # ---- health / system -----------------------------------------------------------------------
 

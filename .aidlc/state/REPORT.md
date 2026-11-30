@@ -1,5 +1,18 @@
 # AIDLC report - VEDA
 
+## Phase 7 (Dev mode)
+
+| Phase | Result |
+|---|---|
+| intake | `.aidlc/context/spec.md` (F1 projects, F2 git safety net, F3 tests + errors, F4 docs/models/assistant bridge; P1); Phase 6 spec archived as `spec-phase-6.md` |
+| build | `veda/dev/{projects,git,runner,explain,docs,models,actions}.py`, 19 tools (hidden from the LLM), router rules, reviewed `task` action type in `veda/safety/core.py`, HUD notice banner |
+| unit / integration tests | 758 Python (+110 in `test_dev.py`, real git repos and a real bare remote), 19 UI; coverage 95% |
+| system test | Live server on a scratch repo: add project, checkpoint, restore dry run -> yes -> undo, commit -> yes -> undo, tests, standup, model list; real local-model error explanation (15 s) |
+| heal | `git init` in the home folder made every temp project look like a repo -> a project counts only if it is its own repo root; pytest -q summaries (no "=====") were not parsed; "commit with message X" kept the word "message"; checkpoint label dropped "before"; two notes in a row overwrote each other (stale copy); `??` status shown raw; library detection missed requirements without versions; undo of a restore could not remove re-created files -> reported instead |
+| review | checkpoints use a temporary index and hidden refs (branches, staging area, files untouched, tested); restore never deletes; commit excludes secret-looking files even if already staged; push never forces and needs two confirmations; test runner is whitelisted with no shell; assistant bridge is off by default and says that the request text is sent out; only registered projects are touched |
+| quality_gate | ruff clean; no new dependencies |
+| deploy | git push + GitHub Actions CI |
+
 ## Phase 6 slice C (Clipboard, vault, converters, download organizer, screen text)
 
 | Phase | Result |

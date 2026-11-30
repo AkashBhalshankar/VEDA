@@ -19,6 +19,8 @@ def _as_langchain_tools(registry: Registry) -> list:
 
     tools = []
     for tool in registry.tools.values():
+        if not tool.llm:
+            continue
         def run(_name: str = tool.name, **kwargs: Any) -> str:
             return registry.call(_name, kwargs).text
 

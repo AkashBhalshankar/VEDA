@@ -443,6 +443,8 @@ def test_server_wires_the_scheduler_to_the_hud(cfg, safety):
     events = app.state.hub.since(0)[1]
     assert events[-1]["type"] == "reminder" and events[-1]["text"] == "stand up"
     assert reg.prod.last_reminder_id == events[-1]["id"]  # "snooze" now knows which reminder to move
+    reg.dev.notify("The model x finished downloading.")  # background jobs (model downloads) reach the HUD too
+    assert app.state.hub.since(0)[1][-1] == {"type": "notice", "text": "The model x finished downloading."}
 
 
 def test_briefing_mentions_reminders_and_todos(cfg):
