@@ -1,25 +1,20 @@
-const STRIPE = { high: "bg-red-400", warn: "bg-amber-400" };
+import { Empty, Panel, Tag } from "./kit.jsx";
 
 export default function Alerts({ alerts, onAction, busy }) {
+  const count = alerts ? alerts.length : 0;
   return (
-    <section className="rounded-2xl bg-white dark:bg-slate-800/70 p-4 shadow-sm">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">Alerts</h2>
-      {!alerts || alerts.length === 0 ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">All good. No alerts.</p>
-      ) : (
+    <Panel title="Alerts" right={count ? `${count} active` : "all clear"} testId="alerts">
+      {count === 0 ? <Empty>All good. No alerts.</Empty> : (
         <ul className="flex flex-col gap-3">
           {alerts.map((a) => (
-            <li key={a.id} className="flex gap-3 animate-fade-in">
-              <span className={`w-1 rounded ${STRIPE[a.level] || STRIPE.warn}`} />
+            <li key={a.id} className="flex gap-3">
+              <span className="w-1 shrink-0" style={{ background: a.level === "high" ? "var(--bad)" : "var(--warn)" }} />
               <div className="flex-1">
-                <div className="font-medium">{a.title}</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">{a.detail}</div>
+                <div className="flex items-center gap-2 font-medium">{a.title}<Tag tone={a.level === "high" ? "bad" : "warn"}>{a.level}</Tag></div>
+                <div className="text-xs text-dim">{a.detail}</div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {a.actions.map((act) => (
-                    <button key={act.command} disabled={busy} onClick={() => onAction(act.command)}
-                      className="rounded-lg border border-slate-300 dark:border-slate-600 px-3 py-1 text-sm hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50">
-                      {act.label}
-                    </button>
+                    <button key={act.command} className="btn" disabled={busy} onClick={() => onAction(act.command)}>{act.label}</button>
                   ))}
                 </div>
               </div>
@@ -27,6 +22,6 @@ export default function Alerts({ alerts, onAction, busy }) {
           ))}
         </ul>
       )}
-    </section>
+    </Panel>
   );
 }

@@ -1,5 +1,23 @@
 # Changelog
 
+## New HUD (2026-11-30)
+- A new look: dark, angular "Stark HUD" panels with cut corners, linear segmented gauges and line graphs. No round
+  orb, no rings and no green. Three accent colours, switchable (Arc blue, Stark gold, Violet) and remembered.
+- Seven screens instead of one: **Home** (clock, briefing, vitals, next reminders and to-dos, alerts), **System**
+  (CPU / RAM / disk with live graphs, health, temperatures, heaviest programs, junk / Defender / update lines),
+  **My day** (focus timer, reminders, to-dos, notes, money, preparation progress), **Dev** (projects, git state,
+  commits, checkpoints, models), **Files** (research and weekly reports, file index, running research),
+  **Activity** (everything VEDA changed, with undo) and **Control** (microphone, friend / Jarvis, modes, routines,
+  colour, Telegram, plugins). Keys 1-7 switch; screens refresh by themselves.
+- No chat box, like JARVIS: you talk, and the HUD answers with screens. Say "show me the system screen" (or system,
+  my day, dev, files, activity, control, home); it also switches by itself to the screen an answer is about (ask
+  about your reminders and it shows My day). `hud.auto_screen: false` turns that off. Your last answer shows as a
+  short-lived card. A hidden command line (press `/` or Ctrl+K) is there for when the microphone is muted.
+- Approvals appear as a card on every screen with the exact dry run: Approve / Reject by click, or just say yes.
+- The floating round orb is now a slim bar widget with a voice meter (equalizer) and a short state word; the boot
+  screen and the loading page use the same look.
+- New read-only endpoints for the screens: `/panel/<name>` and `/pending`.
+
 ## Streaming speech (2026-11-30)
 - In conversation VEDA now speaks each finished sentence while the model is still writing the next one, instead of
   waiting for the whole reply. Measured with your models: first spoken reply after 1.8-3.5 s instead of 3-10 s.

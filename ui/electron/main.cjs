@@ -1,10 +1,10 @@
-// VEDA tray app (Electron fallback for Tauri, see VEDA.md section 5): tray icon, HUD window, floating orb,
+// VEDA tray app (Electron fallback for Tauri, see VEDA.md section 5): tray icon, HUD window, floating voice widget,
 // and the Python backend launcher. Windows load the HUD served by the local backend.
 const { app, BrowserWindow, Menu, Tray, ipcMain, screen } = require("electron");
 const { spawn } = require("node:child_process");
 const net = require("node:net");
 const path = require("node:path");
-const { BACKEND_HOST, BACKEND_PORT, ORIGIN, isAllowedUrl, orbPosition, backendCommand } = require("./lib.cjs");
+const { BACKEND_HOST, BACKEND_PORT, ORIGIN, WIDGET_SIZE, isAllowedUrl, orbPosition, backendCommand } = require("./lib.cjs");
 
 const SHELL = path.join(__dirname, "..", "shell");
 const ICON = path.join(SHELL, "icons", "icon.png");
@@ -88,16 +88,15 @@ function quit() {
 
 async function createWindows() {
   hud = secureWindow({ width: 1280, height: 820, minWidth: 420, minHeight: 500, title: "VEDA",
-    backgroundColor: "#020617", autoHideMenuBar: true }, true);
+    backgroundColor: "#05080f", autoHideMenuBar: true }, true);
   hud.loadFile(path.join(SHELL, "index.html")); // spinner while the backend starts
   hud.once("ready-to-show", () => hud.show());
   hud.on("close", (event) => {
     if (!quitting) { event.preventDefault(); hud.hide(); } // keep running in the tray
   });
 
-  const size = 96;
-  const pos = orbPosition(screen.getPrimaryDisplay().workArea, size);
-  orb = secureWindow({ width: size, height: size, ...pos, frame: false, transparent: true, alwaysOnTop: true,
+  const pos = orbPosition(screen.getPrimaryDisplay().workArea, WIDGET_SIZE);
+  orb = secureWindow({ ...WIDGET_SIZE, ...pos, frame: false, transparent: true, alwaysOnTop: true,
     skipTaskbar: true, resizable: false, focusable: false, hasShadow: false, backgroundColor: "#00000000" }, true);
   orb.setAlwaysOnTop(true, "floating");
 
@@ -105,7 +104,7 @@ async function createWindows() {
   tray.setToolTip("VEDA");
   const buildMenu = (muted) => Menu.buildFromTemplate([
     { label: "Open HUD", click: showHud },
-    { label: "Show / hide orb", click: toggleOrb },
+    { label: "Show / hide widget", click: toggleOrb },
     { label: muted ? "Unmute microphone" : "Mute microphone", click: async () => buildAndSet(await toggleMute()) },
     { type: "separator" },
     { label: "Quit VEDA", click: quit },

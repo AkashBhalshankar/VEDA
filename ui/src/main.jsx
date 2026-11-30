@@ -5,14 +5,6 @@ import Hud from "./Hud.jsx";
 import Boot from "./Boot.jsx";
 import Orb from "./Orb.jsx";
 
-function initialTheme() {
-  try {
-    const saved = localStorage.getItem("veda-theme");
-    if (saved) return saved;
-  } catch { /* storage blocked */ }
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 export function route(hash) {
   if (hash.startsWith("#/boot")) return "boot";
   if (hash.startsWith("#/orb")) return "orb";
@@ -31,5 +23,8 @@ function App() {
   return <Hud />;
 }
 
-document.documentElement.dataset.theme = initialTheme();
+try {
+  const asked = new URLSearchParams(window.location.search).get("accent"); // /hud/?accent=stark previews a colour
+  document.documentElement.dataset.accent = asked || localStorage.getItem("veda-accent") || "arc";
+} catch { /* storage blocked */ }
 createRoot(document.getElementById("root")).render(<StrictMode><App /></StrictMode>);

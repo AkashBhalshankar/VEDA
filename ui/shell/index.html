@@ -4,17 +4,20 @@
 <meta charset="utf-8">
 <title>VEDA</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #020617; color: #cbd5e1; font: 15px "Segoe UI", sans-serif; }
+  html, body { margin: 0; height: 100%; background: #05080f; color: #e6f1ff; font: 15px "Segoe UI", sans-serif; }
   body.orb { background: transparent; }
   .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; }
-  .ring { width: 110px; height: 110px; border-radius: 50%; border: 4px solid #1e293b; border-top-color: #2dd4bf;
-          animation: spin 1.4s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  body.orb .wrap p, body.orb .ring { display: none; }
+  .mark { position: relative; overflow: hidden; padding: 14px 40px; font-size: 40px; font-weight: 600; letter-spacing: .7em;
+          text-transform: uppercase; color: #4cc9f0; text-shadow: 0 0 24px rgba(76, 201, 240, .6); border-bottom: 1px solid #4cc9f0; }
+  .mark::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 50%;
+                 background: linear-gradient(transparent, rgba(76, 201, 240, .25), transparent); animation: scan 1.6s linear infinite; }
+  @keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+  #msg { margin: 0; font-size: 12px; letter-spacing: .25em; text-transform: uppercase; color: #7f93ad; }
+  body.orb .wrap p, body.orb .mark { display: none; }
 </style>
 </head>
 <body>
-<div class="wrap"><div class="ring"></div><p id="msg">Starting VEDA...</p></div>
+<div class="wrap"><div class="mark">Veda</div><p id="msg">Starting VEDA...</p></div>
 <script>
   // The Tauri windows start here, wait for the local backend, then load the HUD it serves.
   const isOrb = location.hash === "#orb";

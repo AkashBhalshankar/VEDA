@@ -1,10 +1,11 @@
 // covers: F3, F4, P1, S1, S2, S3
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import Hud from "../Hud.jsx";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import Hud, { SCREENS } from "../Hud.jsx";
 import Boot from "../Boot.jsx";
 import Orb, { openHud } from "../Orb.jsx";
-import Ring from "../components/Ring.jsx";
+import { Bar, Equalizer, Spark } from "../components/kit.jsx";
+import { Approvals } from "../components/Overlays.jsx";
 import { connectLive, formatBytes, wsUrl } from "../api.js";
 import { route } from "../main.jsx";
 
@@ -15,14 +16,48 @@ vi.mock("../main.jsx", async () => {
   };
 });
 
-afterEach(cleanup);
+beforeEach(() => { window.location.hash = ""; try { localStorage.clear(); } catch { /* ignore */ } });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 const METRICS = {
   type: "metrics", cpu: 23, ram: 61, disk: 98, disk_mount: "C:\\", score: 75, score_reasons: ["C:\\ almost full"],
-  battery: { percent: 99, plugged: true }, uptime_sec: 7200, temps: { available: false, sensors: [] },
+  battery: { percent: 99, plugged: true }, uptime_sec: 7200,
+  temps: { available: true, sensors: [{ label: "CPU", celsius: 71 }] },
   alerts: [{ id: "disk-c", level: "high", title: "C: is 98% full", detail: "4.9 GB free",
     actions: [{ label: "Clean junk", command: "clean junk" }, { label: "Review first", command: "what's eating my disk C:" }] }],
 };
+
+const PANELS = {
+  home: { briefing: { greeting: "Good evening, Akash.", lines: ["Health score 75/100", "1 alert"] },
+    reminders: [{ id: 1, text: "call the bank", at: "2026-11-30T17:26", repeat: null }],
+    todos: [{ id: 1, text: "buy milk", due: null }], focus: { phase: "work", remaining: 1500, block: 1, cycles: 4, minutes_today: 5 },
+    notes: 2, pending: [] },
+  system: { processes: [{ name: "llama-server.exe", pid: 1, memory: 4 * 1024 ** 3 }], history: [], junk: "Junk: 12 files, 70 MB",
+    defender: "Defender: all good", updates: "" },
+  day: { date: "2026-11-30T17:00", reminders: [{ id: 1, text: "call the bank", at: "2026-11-30T17:26", repeat: "daily" }],
+    todos: [{ id: 2, text: "finish the report", due: null }], notes: [{ id: 1, text: "tea shop idea", ts: "2026-11-30 10:00:00" }],
+    focus: { phase: "work", remaining: 1493, block: 1, cycles: 4, minutes_today: 12 },
+    expenses: { week: 600, month: 2100, categories: [{ name: "food", amount: 750 }, { name: "travel", amount: 150 }], latest: [] },
+    prep: [{ goal: { id: 1, name: "GATE" }, topics: 5, done: 1, percent: 20, days_left: 105, week_minutes: 90, suggest: ["RAG"] }], streak: 3 },
+  dev: { projects: [{ name: "VEDA", path: "D:\\VEDA", active: true, stack: "Python" }, { name: "other", path: "D:\\o", active: false, stack: "Node" }],
+    active: { name: "VEDA", path: "D:\\VEDA", notes: ["uses SQLite"], git: { branch: "main", changes: 3, ahead: 1, behind: 0 },
+      commits: ["abc Phase 8"], checkpoints: [{ ref: "r", label: "before refactor", when: "2026-11-30 10:00" }], last_test: "899 passed" },
+    models: [{ name: "qwen2.5:7b", size: 4.4e9, role: "brain" }], brain: "qwen2.5:7b", chat: "qwen2.5:3b" },
+  files: { reports: [{ name: "research-x.md", title: "Research: EV scooters", kind: "research", path: "D:\\r", when: "2026-11-30T12:00", kb: 4 },
+    { name: "weekly-1.md", title: "VEDA weekly report", kind: "weekly", path: "D:\\w", when: "2026-11-30T18:00", kb: 1 }],
+    index: { files: 120, chunks: 900, running: true, done: 5, total: 10, last_indexed: null },
+    research: { running: true, topic: "solar panels", stage: "reading pages", sources: 6 } },
+  activity: { recent: [{ id: 1, ts: "2026-11-30 10:00", tool: "trash", label: "junk cleanup", status: "applied" },
+    { id: 2, ts: "2026-11-30 11:00", tool: "task", label: "commit", status: "undone" }], pending: [] },
+  control: { persona: "buddy", muted: false, voice: "idle", telegram: "The Telegram bot is running for your chat.",
+    modes: [{ name: "study", active: false, does: ["start a 25-minute focus timer"] }, { name: "night", active: true, does: ["mute my microphone"] }],
+    routines: [{ name: "morning_briefing", label: "Morning briefing", enabled: true, time: "08:00", day: "", last: "2026-11-30" },
+      { name: "weekly_report", label: "Weekly report", enabled: false, time: "18:00", day: "sun", last: "" }],
+    plugins: [{ name: "roll_dice", plugin: "dice.py" }], code_mode: true, stream_speech: true, macros: ["morning setup"] },
+};
+
+const load = vi.fn((name) => Promise.resolve(PANELS[name]));
+const none = () => Promise.resolve([]);
 
 /** Fake live connection: the test pushes messages and connection status. */
 function fakeConnect() {
@@ -35,180 +70,360 @@ function fakeConnect() {
   return ctl;
 }
 
-const briefing = () => Promise.resolve({ greeting: "Good evening, Akash.", lines: ["Health score 75/100", "1 alert"] });
+function hud(extra = {}) {
+  const live = fakeConnect();
+  const post = extra.post || vi.fn(() => Promise.resolve({ session_id: "s", text: "ok" }));
+  render(<Hud connect={live.connect} post={post} load={load} loadPending={extra.loadPending || none} />);
+  return { live, post };
+}
 
-describe("HUD reminders", () => {
-  it("shows a reminder banner with snooze and dismiss, and clears it after a while", async () => {
-    const live = fakeConnect();
-    const post = vi.fn(() => Promise.resolve({ reply: "Snoozed for 10 minutes.", session_id: "s" }));
-    render(<Hud connect={live.connect} post={post} loadBriefing={briefing} />);
-    expect(screen.queryByTestId("notice")).toBeNull();
-    live.send({ type: "reminder", text: "call the bank", id: 7 });
-    expect(screen.getByTestId("notice").textContent).toContain("call the bank");
-    fireEvent.click(screen.getByText("Snooze 10 min"));
-    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "snooze for 10 minutes" }));
-    expect(screen.queryByTestId("notice")).toBeNull();
-    live.send({ type: "focus", text: "Break over. Back to focus." });
-    expect(screen.getByTestId("notice").textContent).toContain("Focus");
-    expect(screen.queryByText("Snooze 10 min")).toBeNull();  // only reminders can be snoozed
-    fireEvent.click(screen.getByText("Dismiss"));
-    expect(screen.queryByTestId("notice")).toBeNull();
-    live.send({ type: "notice", text: "The model llama3.2:3b finished downloading." });
-    expect(screen.getByTestId("notice").textContent).toContain("VEDA");
-    expect(screen.getByTestId("notice").textContent).toContain("finished downloading");
+describe("shell: navigation, keys and look", () => {
+  it("shows seven screens, starts on Home, and the nav and number keys switch between them", async () => {
+    hud();
+    expect(SCREENS.map(([id]) => id)).toEqual(["home", "system", "day", "dev", "files", "activity", "control"]);
+    expect(await screen.findByTestId("screen-home")).toBeTruthy();
+    expect(screen.getByTestId("nav-home").getAttribute("aria-current")).toBe("page");
+    fireEvent.click(screen.getByTestId("nav-system"));
+    expect(await screen.findByTestId("screen-system")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "3" });
+    expect(await screen.findByTestId("screen-day")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "7" });
+    expect(await screen.findByTestId("screen-control")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("nav-dev"));
+    expect(await screen.findByTestId("screen-dev")).toBeTruthy();
+    expect(screen.queryByLabelText("message")).toBeNull();  // there is no chat box any more
+  });
+
+  it("opens the screen named in the URL (#/files)", async () => {
+    window.location.hash = "#/files";
+    hud();
+    expect(await screen.findByTestId("screen-files")).toBeTruthy();
+  });
+
+  it("switches screens by itself when VEDA says so (\"show me the system screen\")", async () => {
+    const { live } = hud();
+    await screen.findByTestId("screen-home");
+    live.send({ type: "navigate", screen: "day" });
+    expect(await screen.findByTestId("screen-day")).toBeTruthy();
+    live.send({ type: "navigate", screen: "dev" });
+    expect(await screen.findByTestId("screen-dev")).toBeTruthy();
+  });
+
+  it("remembers the accent colour; there is no green and no light theme", () => {
+    hud();
+    expect(document.documentElement.dataset.accent).toBe("arc");
+    fireEvent.click(screen.getByLabelText("Stark gold"));
+    expect(document.documentElement.dataset.accent).toBe("stark");
+    expect(localStorage.getItem("veda-accent")).toBe("stark");
+    fireEvent.click(screen.getByLabelText("Violet"));
+    expect(document.documentElement.dataset.accent).toBe("violet");
+    expect(screen.queryByLabelText("toggle theme")).toBeNull();
   });
 });
 
-describe("HUD mute button", () => {
-  it("works in the real app, where no post function is passed in (uses fetch with the CSRF header)", async () => {
-    const live = fakeConnect();
-    const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ muted: true }) }));
-    vi.stubGlobal("fetch", fetchMock);
-    render(<Hud connect={live.connect} loadBriefing={briefing} />);
-    live.send({ type: "voice_state", state: "idle" });
-    fireEvent.click(screen.getByTestId("mute"));
-    const [url, init] = fetchMock.mock.calls.find(([u]) => u === "/voice/mute");
-    expect(init.method).toBe("POST");
-    expect(init.headers["X-VEDA"]).toBe("1");
-    expect(JSON.parse(init.body)).toEqual({ muted: true });
-    vi.unstubAllGlobals();
-  });
-
-  it("is hidden while voice is off, toggles the mic through the API and follows mute events", async () => {
-    const live = fakeConnect();
-    const post = vi.fn(() => Promise.resolve({ muted: true }));
-    render(<Hud connect={live.connect} post={post} loadBriefing={briefing} />);
-    expect(screen.queryByTestId("mute")).toBeNull();
-    live.send({ type: "voice_state", state: "idle" });
-    const button = screen.getByTestId("mute");
-    expect(button.textContent).toBe("Mute");
-    fireEvent.click(button);
-    expect(post).toHaveBeenCalledWith("/voice/mute", { muted: true });
-    live.send({ type: "mute", muted: true });
-    live.send({ type: "voice_state", state: "muted" });
-    expect(screen.getByTestId("voice-chip").textContent).toContain("Muted");
-    expect(screen.getByTestId("mute").textContent).toBe("Unmute");
-    fireEvent.click(screen.getByTestId("mute"));
-    expect(post).toHaveBeenLastCalledWith("/voice/mute", { muted: false });
-    live.send({ type: "mute", muted: false });
+describe("header: voice meter, heard text, mute", () => {
+  it("shows the voice state with the equalizer instead of an orb, and what was heard", () => {
+    vi.useFakeTimers();
+    const { live } = hud();
+    expect(screen.getByText("Connecting to VEDA...")).toBeTruthy();
+    live.status(true);
     live.send({ type: "voice_state", state: "idle" });
     expect(screen.getByTestId("voice-chip").textContent).toContain("Hey Veda");
-  });
-});
-
-describe("HUD (S1)", () => {
-  it("updates the rings live and shows score, alerts, briefing and voice chip", async () => {
-    const live = fakeConnect();
-    render(<Hud connect={live.connect} post={vi.fn()} loadBriefing={briefing} />);
-    expect(screen.getByRole("status").textContent).toContain("Connecting");
-    live.status(true);
-    live.send(METRICS);
-    expect(screen.getByLabelText("CPU 23 percent")).toBeTruthy();
-    expect(screen.getByLabelText("RAM 61 percent")).toBeTruthy();
-    expect(screen.getByLabelText("Disk C: 98 percent")).toBeTruthy();
-    expect(screen.getByTestId("score").textContent).toBe("75/100");
-    expect(screen.getByText("C: is 98% full")).toBeTruthy();
-    expect(await screen.findByText("Good evening, Akash.")).toBeTruthy();
-    live.send({ ...METRICS, cpu: 80 });
-    expect(screen.getByLabelText("CPU 80 percent")).toBeTruthy();
+    expect(screen.getByTestId("voice-chip").querySelector(".eq").dataset.state).toBe("idle");
     live.send({ type: "voice_state", state: "listening" });
-    expect(screen.getByTestId("voice-chip").textContent).toContain("Listening");
-    live.status(false);
-    expect(screen.getByRole("status").textContent).toContain("Backend offline");
-  });
-
-  it("alert button triggers a proposal, approval card approves it", async () => {
-    const live = fakeConnect();
-    const post = vi.fn(async (path) => {
-      if (path === "/alerts/action") {
-        return { session_id: "s1", text: "Dry run: 2 files, 1.5 GB -> Recycle Bin.",
-          proposal: { id: 7, status: "proposed", kind: "trash", count: 2, total_bytes: 1610612736 } };
-      }
-      if (path === "/proposals/7/approve") return { session_id: "s1", text: "Moved 2 files (1.5 GB) to the Recycle Bin." };
-      throw new Error(path);
-    });
-    render(<Hud connect={live.connect} post={post} loadBriefing={briefing} />);
-    live.status(true);
-    live.send(METRICS);
-    fireEvent.click(screen.getByText("Clean junk"));
-    expect(await screen.findByText(/Dry run: 2 files/)).toBeTruthy();
-    expect(post).toHaveBeenCalledWith("/alerts/action", { command: "clean junk", session_id: null });
-    expect(screen.getByText("2 files, 1.5 GB to the Recycle Bin")).toBeTruthy();
-    fireEvent.click(screen.getByText("Approve"));
-    expect(await screen.findByText("Moved 2 files (1.5 GB) to the Recycle Bin.")).toBeTruthy();
-    expect(post).toHaveBeenCalledWith("/proposals/7/approve", { session_id: "s1", second_confirm: false });
-    expect(screen.queryByText("Approve")).toBeNull();
-  });
-
-  it("asks for a second confirmation, rejects, undoes and reports errors", async () => {
-    const live = fakeConnect();
-    const prop = { id: 3, status: "proposed", kind: "trash", count: 900, total_bytes: 10 };
-    const post = vi.fn(async (path, body) => {
-      if (path === "/chat" && body.message === "clean junk") return { session_id: "s", text: "Dry run", proposal: prop };
-      if (path === "/chat" && body.message === "again") return { session_id: "s", text: "Dry run 2", proposal: { ...prop, id: 4 } };
-      if (path === "/proposals/3/approve" && !body.second_confirm) return { session_id: "s", text: "Large job", needs_second_confirm: true };
-      if (path === "/proposals/3/approve") return { session_id: "s", text: "Moved 900 files" };
-      if (path === "/proposals/4/reject") return { ok: true, message: "Cancelled. Nothing was changed." };
-      if (path === "/undo") return { ok: true, message: "Restored 900 files." };
-      throw new Error("down");
-    });
-    render(<Hud connect={live.connect} post={post} loadBriefing={briefing} />);
-    const input = screen.getByLabelText("message");
-    fireEvent.change(input, { target: { value: "clean junk" } });
-    fireEvent.submit(input.closest("form"));
-    fireEvent.click(await screen.findByText("Approve"));
-    fireEvent.click(await screen.findByText("Confirm again"));
-    expect(await screen.findByText("Moved 900 files")).toBeTruthy();
-    fireEvent.change(input, { target: { value: "again" } });
-    fireEvent.submit(input.closest("form"));
-    fireEvent.click(await screen.findByText("Reject"));
-    expect(await screen.findByText("Cancelled. Nothing was changed.")).toBeTruthy();
-    fireEvent.click(screen.getByText("Undo"));
-    expect(await screen.findByText("Restored 900 files.")).toBeTruthy();
-    fireEvent.change(input, { target: { value: "boom" } });
-    fireEvent.submit(input.closest("form"));
-    expect(await screen.findByText(/Can't reach VEDA/)).toBeTruthy();
-  });
-
-  it("shows voice turns in the chat with their language", async () => {
-    const live = fakeConnect();
-    render(<Hud connect={live.connect} post={vi.fn()} loadBriefing={briefing} />);
-    live.send({ type: "voice_turn", heard: "నా కంప్యూటర్ ఆరోగ్యం ఎలా ఉంది", language: "te", reply: "CPU 12%", proposal: null });
-    expect(screen.getByText("నా కంప్యూటర్ ఆరోగ్యం ఎలా ఉంది")).toBeTruthy();
-    expect(screen.getByText("CPU 12%")).toBeTruthy();
-    expect(screen.getAllByText("te").length).toBe(2);
-  });
-
-  it("shows what VEDA heard, so ignored speech is never silent, then clears it", () => {
-    vi.useFakeTimers();
-    const live = fakeConnect();
-    render(<Hud connect={live.connect} post={vi.fn()} loadBriefing={briefing} />);
-    expect(screen.queryByTestId("heard")).toBeNull();
+    expect(screen.getByTestId("voice-chip").dataset.state).toBe("listening");
+    live.send({ type: "voice_state", state: "speaking" });
+    expect(screen.getByTestId("voice-chip").textContent).toContain("Speaking");
     live.send({ type: "heard", text: "What is this system?", woke: false });
     expect(screen.getByTestId("heard").textContent).toBe('Heard "What is this system?" - say "Hey Veda" first');
     live.send({ type: "heard", text: "Hey Veda, clean junk", woke: true });
     expect(screen.getByTestId("heard").textContent).toBe('Heard: "Hey Veda, clean junk"');
     act(() => { vi.advanceTimersByTime(8100); });
     expect(screen.queryByTestId("heard")).toBeNull();
-    vi.useRealTimers();
+    live.send(METRICS);
+    live.status(false);
+    expect(screen.getByText("Backend offline - retrying...")).toBeTruthy();
   });
 
-  it("toggles the theme", () => {
-    render(<Hud connect={fakeConnect().connect} post={vi.fn()} loadBriefing={briefing} />);
-    document.documentElement.dataset.theme = "light";
-    fireEvent.click(screen.getByLabelText("toggle theme"));
-    expect(document.documentElement.dataset.theme).toBe("dark");
+  it("works in the real app, where no post function is passed in (fetch with the CSRF header)", () => {
+    const live = fakeConnect();
+    const fetchMock = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ muted: true }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Hud connect={live.connect} load={load} loadPending={none} />);
+    live.send({ type: "voice_state", state: "idle" });
+    fireEvent.click(screen.getByTestId("mute"));
+    const [, init] = fetchMock.mock.calls.find(([u]) => u === "/voice/mute");
+    expect(init.method).toBe("POST");
+    expect(init.headers["X-VEDA"]).toBe("1");
+    expect(JSON.parse(init.body)).toEqual({ muted: true });
+    vi.unstubAllGlobals();
+  });
+
+  it("hides mute while voice is off, toggles the mic and follows mute events", () => {
+    const { live, post } = hud();
+    expect(screen.queryByTestId("mute")).toBeNull();
+    live.send({ type: "voice_state", state: "idle" });
+    expect(screen.getByTestId("mute").textContent).toBe("Mute");
+    fireEvent.click(screen.getByTestId("mute"));
+    expect(post).toHaveBeenCalledWith("/voice/mute", { muted: true });
+    live.send({ type: "mute", muted: true });
+    expect(screen.getByTestId("voice-chip").textContent).toContain("Muted");
+    expect(screen.getByTestId("mute").textContent).toBe("Unmute");
+    fireEvent.click(screen.getByTestId("mute"));
+    expect(post).toHaveBeenLastCalledWith("/voice/mute", { muted: false });
+  });
+
+  it("shows reminders, focus and VEDA notices as a banner, with snooze and dismiss", () => {
+    const { live, post } = hud();
+    expect(screen.queryByTestId("notice")).toBeNull();
+    live.send({ type: "reminder", text: "call the bank", id: 7 });
+    expect(screen.getByTestId("notice").textContent).toContain("call the bank");
+    fireEvent.click(screen.getByText("Snooze 10 min"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "snooze for 10 minutes" }));
+    expect(screen.queryByTestId("notice")).toBeNull();
+    live.send({ type: "focus", text: "Break over." });
+    expect(screen.getByTestId("notice").textContent).toContain("Focus");
+    expect(screen.queryByText("Snooze 10 min")).toBeNull();
+    fireEvent.click(screen.getByText("Dismiss"));
+    live.send({ type: "notice", text: "The model finished downloading." });
+    expect(screen.getByTestId("notice").textContent).toContain("VEDA");
   });
 });
 
-describe("Ring", () => {
-  it("clamps values and draws the arc", () => {
-    render(<Ring label="CPU" value={150} color="teal" />);
+describe("Home and System (S1)", () => {
+  it("shows live vitals, health score, alerts and the briefing; updates as metrics arrive", async () => {
+    const { live } = hud();
+    live.status(true);
+    live.send(METRICS);
+    expect(screen.getByLabelText("CPU 23 percent")).toBeTruthy();
+    expect(screen.getByLabelText("RAM 61 percent")).toBeTruthy();
+    expect(screen.getByLabelText("Disk C: 98 percent")).toBeTruthy();
+    expect(screen.getByTestId("score").textContent).toContain("75");
+    expect(screen.getByText("C: is 98% full")).toBeTruthy();
+    expect(await screen.findByText("Good evening, Akash.")).toBeTruthy();
+    expect(screen.getByText("call the bank")).toBeTruthy();
+    expect(screen.getByText("buy milk", { exact: false })).toBeTruthy();
+    expect(screen.getByText("25:00", { exact: false })).toBeTruthy();  // the focus timer
+    expect(screen.getByTestId("clock").textContent).toMatch(/\d\d:\d\d/);
+    live.send({ ...METRICS, cpu: 80 });
+    expect(screen.getByLabelText("CPU 80 percent")).toBeTruthy();
+  });
+
+  it("the system screen has gauges, graphs, temperatures, programs and housekeeping", async () => {
+    const { live } = hud();
+    live.send(METRICS);
+    live.send({ ...METRICS, cpu: 40 });
+    live.send({ ...METRICS, cpu: 60 });
+    fireEvent.click(screen.getByTestId("nav-system"));
+    expect(await screen.findByText("llama-server.exe")).toBeTruthy();
+    expect(screen.getByTestId("spark-cpu").querySelectorAll("polyline").length).toBe(2);
+    expect(screen.getByText("71°C")).toBeTruthy();
+    expect(screen.getByText(/Junk: 12 files/)).toBeTruthy();
+    expect(screen.getByText("Defender: all good")).toBeTruthy();
+    expect(screen.getByText("4.0 GB")).toBeTruthy();
+  });
+
+  it("shows a friendly line while data loads or when it cannot be fetched", async () => {
+    const live = fakeConnect();
+    const failing = vi.fn(() => Promise.reject(new Error("down")));
+    render(<Hud connect={live.connect} post={vi.fn()} load={failing} loadPending={none} />);
+    expect((await screen.findAllByText("Data unavailable. Retrying...")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("the other screens", () => {
+  const open = async (id, testId) => {
+    const ctl = hud();
+    fireEvent.click(screen.getByTestId(`nav-${id}`));
+    expect(await screen.findByTestId(testId)).toBeTruthy();
+    return ctl;
+  };
+
+  it("My day: reminders, to-do, notes, money, preparation and the focus timer", async () => {
+    await open("day", "screen-day");
+    expect(await screen.findByText("tea shop idea")).toBeTruthy();
+    expect(within(screen.getByTestId("reminders")).getByText("call the bank")).toBeTruthy();
+    expect(within(screen.getByTestId("todos")).getByText(/finish the report/)).toBeTruthy();
+    expect(screen.getByTestId("focus-time").textContent).toBe("24:53");
+    expect(screen.getByTestId("spent-week").textContent).toContain("600");
+    expect(within(screen.getByTestId("prep")).getByText("GATE")).toBeTruthy();
+    expect(screen.getByText(/1 of 5 topics - 105 days left/)).toBeTruthy();
+    expect(screen.getByText("3-day streak")).toBeTruthy();
+  });
+
+  it("Dev: projects, git state, commits, checkpoints, models and quick actions", async () => {
+    const { post } = await open("dev", "screen-dev");
+    expect(await screen.findByText("main")).toBeTruthy();
+    expect(screen.getByText(/abc Phase 8/)).toBeTruthy();
+    expect(screen.getByText("before refactor")).toBeTruthy();
+    expect(within(screen.getByTestId("models")).getByText(/qwen2.5:7b/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Run tests"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "run the tests" }));
+    fireEvent.click(screen.getByText("other"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "switch to project other" }));
+  });
+
+  it("Files: reports with their kind, the index and a running research job", async () => {
+    const { post } = await open("files", "screen-files");
+    expect(await screen.findByText("Research: EV scooters")).toBeTruthy();
+    expect(within(screen.getByTestId("reports")).getByText("weekly")).toBeTruthy();
+    expect(screen.getByTestId("research-running").textContent).toContain("solar panels");
+    expect(screen.getByText("5 of 10 files")).toBeTruthy();
+    fireEvent.click(screen.getByText("Update index"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "index my files" }));
+  });
+
+  it("Activity: what VEDA did, and an undo button", async () => {
+    const post = vi.fn(async (path) => (path === "/undo" ? { ok: true, message: "Restored 900 files." } : {}));
+    hud({ post });
+    fireEvent.click(screen.getByTestId("nav-activity"));
+    expect(await screen.findByText("junk cleanup")).toBeTruthy();
+    expect(within(screen.getByTestId("history")).getByText("undone")).toBeTruthy();
+    fireEvent.click(screen.getByText("Undo last action"));
+    expect(await screen.findByText("Restored 900 files.")).toBeTruthy();
+  });
+
+  it("Control: personality, modes, routines, colour and mute are all one click away", async () => {
+    const { post, live } = await open("control", "screen-control");
+    expect(await screen.findByText("Morning briefing")).toBeTruthy();
+    expect(screen.getByText(/The Telegram bot is running/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Jarvis"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "be formal" }));
+    fireEvent.click(screen.getByText("Friend"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "talk to me like a friend" }));
+    fireEvent.click(within(screen.getByTestId("modes")).getByText("Start"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "switch to study mode" }));
+    fireEvent.click(within(screen.getByTestId("modes")).getByText("Active"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "exit mode" }));
+    fireEvent.click(within(screen.getByTestId("routines")).getByText("Off"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "turn on the weekly report" }));
+    fireEvent.click(within(screen.getByTestId("routines")).getByText("On"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "turn off the morning briefing" }));
+    fireEvent.click(within(screen.getByTestId("accents")).getByText("Violet"));
+    expect(document.documentElement.dataset.accent).toBe("violet");
+    live.send({ type: "mute", muted: true });
+    fireEvent.click(screen.getByTestId("control-mute"));
+    expect(post).toHaveBeenCalledWith("/voice/mute", { muted: false });
+  });
+});
+
+describe("approvals and answers (no chat box)", () => {
+  it("an alert button asks, the approval card shows the dry run on any screen, and Approve applies it", async () => {
+    let pending = [];
+    const loadPending = vi.fn(() => Promise.resolve(pending));
+    const post = vi.fn(async (path) => {
+      if (path === "/alerts/action") {
+        pending = [{ id: 7, status: "proposed", summary: "Dry run: 2 files, 1.5 GB -> Recycle Bin." }];
+        return { session_id: "s1", text: "Dry run: 2 files, 1.5 GB -> Recycle Bin.", proposal: pending[0] };
+      }
+      if (path === "/proposals/7/approve") { pending = []; return { session_id: "s1", text: "Moved 2 files (1.5 GB) to the Recycle Bin." }; }
+      throw new Error(path);
+    });
+    const { live } = hud({ post, loadPending });
+    live.send(METRICS);
+    fireEvent.click(await screen.findByText("Clean junk"));
+    expect(post).toHaveBeenCalledWith("/alerts/action", { command: "clean junk", session_id: null });
+    fireEvent.click(screen.getByTestId("nav-system"));  // the card follows you to other screens
+    expect((await screen.findByTestId("approval-text")).textContent).toContain("Dry run: 2 files");
+    fireEvent.click(screen.getByTestId("approve"));
+    expect(await screen.findByText("Moved 2 files (1.5 GB) to the Recycle Bin.")).toBeTruthy();
+    expect(post).toHaveBeenCalledWith("/proposals/7/approve", { second_confirm: false });
+  });
+
+  it("asks for a second confirmation, rejects, and reports a lost connection", async () => {
+    let pending = [{ id: 3, status: "proposed", summary: "Dry run: 900 files" }];
+    const loadPending = () => Promise.resolve(pending);
+    const post = vi.fn(async (path, body) => {
+      if (path === "/proposals/3/approve" && !body.second_confirm) return { text: "Large job: confirm again.", needs_second_confirm: true };
+      if (path === "/proposals/3/approve") { pending = []; return { text: "Moved 900 files" }; }
+      if (path === "/proposals/4/reject") { pending = []; return { message: "Cancelled. Nothing was changed." }; }
+      throw new Error("down");
+    });
+    render(<Approvals post={post} load={loadPending} refreshMs={50} />);
+    fireEvent.click(await screen.findByTestId("approve"));
+    expect(await screen.findByText("Confirm again")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("approve"));
+    expect(await screen.findByText("Moved 900 files")).toBeTruthy();
+    pending = [{ id: 4, status: "proposed", summary: "Dry run: x" }];
+    fireEvent.click(await screen.findByTestId("reject"));
+    expect(await screen.findByText("Cancelled. Nothing was changed.")).toBeTruthy();
+    pending = [{ id: 5, status: "proposed", summary: "Dry run: y" }];
+    fireEvent.click(await screen.findByTestId("approve"));
+    expect(await screen.findByText("Can't reach VEDA.")).toBeTruthy();
+  });
+
+  it("shows nothing when nothing needs approval", () => {
+    render(<Approvals post={vi.fn()} load={none} />);
+    expect(screen.queryByTestId("approval")).toBeNull();
+  });
+
+  it("the hidden command bar opens with / or Ctrl+K, sends the command and shows the answer, Esc closes", async () => {
+    const post = vi.fn(async () => ({ session_id: "s", text: "Showing the system screen." }));
+    hud({ post });
+    expect(screen.queryByTestId("command-bar")).toBeNull();
+    fireEvent.keyDown(window, { key: "/" });
+    const input = within(screen.getByTestId("command-bar")).getByLabelText("Type a command");
+    fireEvent.change(input, { target: { value: "show me the system screen" } });
+    fireEvent.submit(input.closest("form"));
+    expect(post).toHaveBeenCalledWith("/chat", { message: "show me the system screen", session_id: null });
+    expect(await screen.findByText("Showing the system screen.")).toBeTruthy();
+    expect(screen.queryByTestId("command-bar")).toBeNull();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(screen.getByTestId("command-bar")).toBeTruthy();
+    fireEvent.keyDown(screen.getByLabelText("Type a command"), { key: "Escape" });
+    expect(screen.queryByTestId("command-bar")).toBeNull();
+    fireEvent.click(screen.getByTestId("open-command"));
+    expect(screen.getByTestId("command-bar")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("reply")).toBeNull();  // Esc also clears the answer card
+  });
+
+  it("shows a voice turn as a short-lived answer card, not a chat history", () => {
+    const { live } = hud();
+    live.send({ type: "voice_turn", heard: "how is my computer", language: "en", reply: "CPU 12%", proposal: null });
+    const card = screen.getByTestId("reply");
+    expect(card.textContent).toContain("how is my computer");
+    expect(card.textContent).toContain("CPU 12%");
+    live.send({ type: "voice_turn", heard: "and the disk", language: "en", reply: "Disk 40%", proposal: null });
+    expect(screen.getAllByTestId("reply").length).toBe(1);  // the newest answer replaces the old one
+    fireEvent.click(screen.getByLabelText("close"));
+    expect(screen.queryByTestId("reply")).toBeNull();
+  });
+
+  it("reports a lost connection when a typed command fails", async () => {
+    const post = vi.fn(() => Promise.reject(new Error("down")));
+    hud({ post });
+    fireEvent.click(screen.getByTestId("open-command"));
+    const input = screen.getByLabelText("Type a command");
+    fireEvent.change(input, { target: { value: "boom" } });
+    fireEvent.submit(input.closest("form"));
+    expect(await screen.findByText(/Can't reach VEDA/)).toBeTruthy();
+  });
+});
+
+describe("kit", () => {
+  it("bars clamp, graphs need two points, the equalizer follows the state", () => {
+    render(<Bar label="CPU" value={150} testId="b" />);
     expect(screen.getByLabelText("CPU 100 percent")).toBeTruthy();
-    expect(screen.getByTestId("ring-CPU").getAttribute("stroke-dashoffset")).toBe("0");
+    expect(screen.getByTestId("b").querySelectorAll(".seg i.on").length).toBe(40);
     cleanup();
-    render(<Ring label="RAM" value={undefined} color="amber" />);
+    render(<Bar label="RAM" value={undefined} />);
     expect(screen.getByLabelText("RAM 0 percent")).toBeTruthy();
+    cleanup();
+    render(<Spark values={[1]} />);
+    expect(screen.getByText("collecting...")).toBeTruthy();
+    cleanup();
+    const { container } = render(<Spark values={[10, 50, 90]} label="g" />);
+    expect(container.querySelectorAll("polyline").length).toBe(2);
+    cleanup();
+    const eq = render(<Equalizer state="thinking" />);
+    expect(eq.container.querySelector(".eq").dataset.state).toBe("thinking");
+    expect(eq.container.querySelectorAll("i").length).toBe(18);
+  });
+
+  it("uses no circles anywhere in the markup", () => {
+    const { container } = render(<Hud connect={fakeConnect().connect} post={vi.fn()} load={load} loadPending={none} />);
+    expect(container.innerHTML).not.toMatch(/rounded-full|<circle/);
   });
 });
 
@@ -221,7 +436,7 @@ describe("Boot (S2)", () => {
     const speak = vi.fn(() => Promise.resolve({ spoken: true }));
     const done = vi.fn();
     render(<Boot load={() => Promise.resolve(status)} speak={speak} done={done} stepMs={100} holdMs={200} />);
-    expect(screen.getByText("Initializing Veda...")).toBeTruthy();
+    expect(screen.getByText("Initializing...")).toBeTruthy();
     await act(async () => { await Promise.resolve(); });
     await act(async () => { vi.advanceTimersByTime(100); });
     expect(screen.getByTestId("boot-checks").children.length).toBe(1);
@@ -250,16 +465,20 @@ describe("Boot (S2)", () => {
   });
 });
 
-describe("Orb (S3)", () => {
-  it("shows voice state and offline", () => {
+describe("the floating widget (S3)", () => {
+  it("is a slim bar with the voice meter, shows state, offline and muted", () => {
     const live = fakeConnect();
     render(<Orb connect={live.connect} />);
-    const orb = screen.getByRole("button");
-    expect(orb.dataset.state).toBe("offline");
+    const bar = screen.getByRole("button");
+    expect(bar.dataset.state).toBe("offline");
     expect(document.body.classList.contains("orb-mode")).toBe(true);
     live.status(true);
     live.send({ type: "voice_state", state: "thinking" });
-    expect(orb.dataset.state).toBe("thinking");
+    expect(bar.dataset.state).toBe("thinking");
+    expect(bar.querySelector(".eq").dataset.state).toBe("thinking");
+    live.send({ type: "mute", muted: true });
+    expect(bar.dataset.state).toBe("muted");
+    expect(bar.innerHTML).not.toMatch(/rounded-full|<circle/);
   });
 
   it("opens the HUD through Electron, Tauri or the hash route", () => {

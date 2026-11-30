@@ -315,6 +315,7 @@ def build_server(cfg: dict, voice: bool, assistant=None, voice_deps: dict | None
     app.state.scheduler = Scheduler(prod.reminders, prod.pomodoro, notifier)
     assistant.registry.dev.notify = lambda text: notifier("notice", text, {})  # e.g. "the model finished downloading"
     assistant.registry.web.notify = assistant.registry.dev.notify  # "your research report is ready"
+    assistant.registry.ui_event = hub.publish
     auto = assistant.registry.auto
     auto.notify = assistant.registry.dev.notify  # "the Defender scan finished", "3 Windows updates waiting"
     auto.modes.set_muted = hub.set_muted  # night mode mutes the microphone

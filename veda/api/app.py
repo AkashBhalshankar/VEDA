@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from veda import __version__
 from veda.agent.assistant import Assistant, Reply, Session
 from veda.api.hub import Hub
+from veda.api.panels import SCREENS, Panels
 from veda.hud import HudService
 
 STATIC = Path(__file__).parent / "static"
@@ -77,6 +78,9 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
     hub = hub or Hub()
     hud = hud or HudService(cfg)
     app.state.hub, app.state.hud = hub, hud
+    panels = Panels(assistant, hud, hub)
+    assistant.on_ui = hub.publish  # the HUD switches to the screen an answer is about
+    assistant.registry.ui_event = hub.publish  # "show me the system screen"
     sessions: dict[str, Session] = {}
     lock = hub.lock
     speaker_box = {"speaker": speaker}
@@ -168,6 +172,16 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
     @app.get("/status")
     def status() -> dict:
         return hud.status()
+
+    @app.get("/pending")
+    def pending() -> list[dict]:
+        return panels._pending()
+
+    @app.get("/panel/{name}")
+    def panel(name: str) -> dict:
+        if name not in SCREENS:
+            raise HTTPException(404, "no such screen")
+        return panels.get(name)
 
     @app.get("/voice/state")
     def voice_state() -> dict:

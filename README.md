@@ -77,6 +77,12 @@ Say or type: "remind me at 5 pm to call the bank", "remind me every weekday at 8
 for 45 minutes", "mark calculus as learned", "how is my preparation going", "what should I study next". Also:
 "spent 200 on lunch", "how much did I spend this month", "journal: ...", "read my journal".
 
+## The HUD
+
+- Open it from the tray icon (or http://127.0.0.1:8765/hud/). Seven screens (keys 1-7); say "show me the system
+  screen" or just ask about something and the right screen comes up. Press `/` to type a command when muted.
+- Pick the colour at the bottom right (Arc blue, Stark gold, Violet). There is no chat box by design.
+
 ## Automation
 
 - Routines: morning briefing, nightly cleanup suggestion (never deletes), weekly report. Say "scheduled routines".

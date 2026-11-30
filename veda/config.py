@@ -146,6 +146,7 @@ DEFAULTS: dict[str, Any] = {
         "history_sec": 60,
         "dist_dir": "ui/dist",
         "internet_check": "1.1.1.1:443",
+        "auto_screen": True,      # the HUD switches to the screen an answer is about (system, my day, dev, ...)
     },
     "voice": {
         "models_dir": "models",

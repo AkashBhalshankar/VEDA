@@ -14,11 +14,15 @@ function isAllowedUrl(url) {
   }
 }
 
-/** Bottom-right corner of the work area (above the taskbar), with a margin. */
-function orbPosition(workArea, size = 96, margin = 24) {
+/** The floating widget is a slim bar (no longer a round orb). */
+const WIDGET_SIZE = { width: 250, height: 46 };
+
+/** Bottom-right corner of the work area (above the taskbar), with a margin. `size` is a number or {width, height}. */
+function orbPosition(workArea, size = WIDGET_SIZE, margin = 24) {
+  const { width, height } = typeof size === "number" ? { width: size, height: size } : size;
   return {
-    x: Math.round(workArea.x + workArea.width - size - margin),
-    y: Math.round(workArea.y + workArea.height - size - margin),
+    x: Math.round(workArea.x + workArea.width - width - margin),
+    y: Math.round(workArea.y + workArea.height - height - margin),
   };
 }
 
@@ -29,4 +33,4 @@ function backendCommand(env, shellDir) {
   return { home, python, args: ["-m", "veda", "serve", "--voice"] };
 }
 
-module.exports = { BACKEND_HOST, BACKEND_PORT, ORIGIN, isAllowedUrl, orbPosition, backendCommand };
+module.exports = { BACKEND_HOST, BACKEND_PORT, ORIGIN, WIDGET_SIZE, isAllowedUrl, orbPosition, backendCommand };

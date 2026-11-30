@@ -55,6 +55,19 @@ class Assistant:
         self.registry = registry or Registry(cfg, self.safety)
         self.llm = llm if llm is not None else LlmAgent(cfg, self.registry)
         self.registry.on_model_change = self._reset_llm
+        self.on_ui = None  # called with {'type': 'navigate', 'screen': ...} so the HUD shows the right screen
+
+    def _show_screen(self, reply: "Reply") -> None:
+        from veda.api.panels import SCREEN_FOR
+
+        if not self.on_ui:
+            return
+        if reply.proposal:  # an approval card appears on every screen; the screen itself stays where it is
+            self.on_ui({"type": "proposal", "id": reply.proposal.get("id")})
+            return
+        screen = SCREEN_FOR.get(reply.intent or "")
+        if screen and self.cfg["hud"].get("auto_screen", True):
+            self.on_ui({"type": "navigate", "screen": screen})
 
     def _reset_llm(self) -> None:
         """After a model switch the language-model graph is rebuilt on the next question."""
@@ -67,6 +80,7 @@ class Assistant:
         """Answer one message. With `on_sentence`, a conversational reply is delivered sentence by sentence while it
         is written (`reply.streamed` lists them), so it can be spoken at once."""
         reply = self._handle(text, session, on_sentence)
+        self._show_screen(reply)
         session.history = (session.history + [(text, reply.text)])[-20:]
         log.info("chat intent=%s pending=%s", reply.intent, session.pending)
         return reply

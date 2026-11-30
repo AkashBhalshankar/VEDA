@@ -78,6 +78,7 @@ class Registry:
         self.fun = Fun(cfg, on_persona_change=lambda: self.on_model_change and self.on_model_change())
         self.auto.routines.junk_fn = lambda: files.find_junk(cfg, env=junk_env, max_files=self.max_files)
         self.auto.routines.commits_fn = lambda: self.dev.standup("week")[0]
+        self.ui_event = None  # set by the server: publishes events to the HUD
         self.on_model_change = None  # the assistant resets its language model here after a model switch
         self.max_files = int(cfg["scan"]["max_files"])
         self.top_n = int(cfg["scan"]["top_n"])
@@ -470,6 +471,8 @@ class Registry:
              "propose"),
             ("mode_off", "Leave the current mode.", a.mode_off, {}, "read"),
             ("plugins_list", "List installed plugins.", a.plugins_list, {}, "read"),
+            ("ui_show", "Show a screen on the HUD (home, system, my day, dev, files, activity, control).",
+             lambda text: self.show_screen(text), {"text": txt}, "read"),
             ("fun_joke", "Tell a joke.", lambda: (self.fun.joke(), None), {}, "read"),
             ("fun_wisdom", "Share a word of wisdom.", lambda: (self.fun.wisdom(), None), {}, "read"),
             ("fun_motivate", "Give a pep talk.", lambda: (self.fun.motivate(), None), {}, "read"),
@@ -478,6 +481,16 @@ class Registry:
         ]
         return [Tool(name, desc, self._wrap(fn), kind=kind, llm=False, params={k: v for k, v in params.items()})
                 for name, desc, fn, params, kind in specs]
+
+    def show_screen(self, text: str) -> tuple[str, Any]:
+        from veda.api.panels import screen_from_text
+
+        screen = screen_from_text(text)
+        if screen is None:
+            return "Which screen? Home, system, my day, dev, files, activity or control.", None
+        if self.ui_event:
+            self.ui_event({"type": "navigate", "screen": screen})
+        return f"Showing the {'my day' if screen == 'day' else screen} screen.", {"screen": screen}
 
     @staticmethod
     def _wrap(fn):

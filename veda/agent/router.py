@@ -26,6 +26,10 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"\bhow (are|r) (you|u)\b|\bhow'?re you\b|^\W*what'?s up\W*(veda)?\W*$|\bhow'?s it going\b"
         r"|\bhow is it going\b", _I)),
     ("smalltalk:who", re.compile(r"\bwho are you\b|\bwhat('?s| is) your name\b", _I)),
+    # the HUD: "show me the system screen", "go home" (only with a screen word, so "show my todos" stays a to-do list)
+    ("ui_show", re.compile(
+        r"\b(show|open|go to|switch to|take me to|bring up|display|pull up)\b[^.?!]{0,30}\b(screen|panel|page|tab|"
+        r"dashboard|overview)\b|\bgo (back )?(to )?home( screen)?\b", _I)),
     # the friend side: how VEDA talks, jokes, wisdom, pep talks (before "talk to me" is taken as keep-listening)
     ("persona_switch", re.compile(
         r"\b(talk|speak|chat|behave|act|switch|go back|go)\b[^.?!]{0,25}\b(like|as|more|to|into|back to)\b[^.?!]{0,12}"
@@ -219,7 +223,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("add_todo", re.compile(
         r"^\W*(please\s+)?(add|put|create)\b.*\b(to-?do|to do|task|tasks)\b|^\W*(to-?do|task)\b\s*[:,-]", _I)),
     ("list_todos", re.compile(
-        r"\b(what'?s|what is|show|list|read|tell)\b.*\b(to-?do|tasks|to do list)\b|\bmy (to-?do|tasks|to do)( list)?\b|"
+        r"\b(what'?s|what is|show|list|read|tell)\b.*\b(to-?dos?|tasks|to do list)\b|\bmy (to-?dos?|tasks|to do)( list)?\b|"  # noqa: E501
         r"\bwhat do i (need|have) to do\b", _I)),
     ("focus_timer", re.compile(
         r"\bpomodoro\b|\bfocus (session|timer|mode|time)\b|\b(start|begin)\b.*\bfocus\b|\bwork timer\b", _I)),
@@ -329,7 +333,7 @@ def route(text: str) -> Intent | None:
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
-                    "macro_delete", "persona_switch"):
+                    "macro_delete", "persona_switch", "ui_show"):
             args["text"] = text
         if name == "web_search":
             args["query"] = text
