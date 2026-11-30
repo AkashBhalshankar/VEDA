@@ -1,5 +1,17 @@
 # Changelog
 
+## Code Mode (2026-11-30)
+- Optional (`agent.code_mode: true` in veda.yaml, default off): for multi-step PC requests the language model writes a
+  few lines of Python against a compact typed API of VEDA's tools instead of calling tools one at a time. Several
+  steps then cost one model round trip. Inspired by Cloudflare's "Code Mode". Measured here with the 7B model on
+  three multi-step requests: 15-25 s versus 38-42 s with tool calls (when the model is already loaded).
+- The code runs in a locked-down interpreter: only the offered tool functions and a few harmless builtins; no
+  imports, `def`/`class`, `while`, `lambda`, `try`, attribute names starting with `_`, `.format`; at most 12 tool
+  calls, 1,000-item ranges and a time limit. Risky tools still only create proposals that need your yes. If the code
+  fails twice VEDA falls back to ordinary tool calls.
+- Known limits: a 7B model sometimes picks the wrong functions or drops details; ordinary tool calling is a little
+  steadier. Single-step requests never reach it (the rule router answers those instantly).
+
 ## Faster answers (2026-11-30)
 - Cause found: every question to the language model carried 51 tool descriptions (3,500 tokens); on this CPU that
   took 70-140 s to read before the model saw your words. Now only the few tools that match what you said are sent

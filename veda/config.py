@@ -123,6 +123,10 @@ DEFAULTS: dict[str, Any] = {
         "allow_actions": False,   # true = "yes" / "undo" work from the phone too
         "forward_notices": True,  # reminders and finished reports also go to the phone
     },
+    "agent": {
+        "code_mode": False,       # true = for PC tasks the model writes a few lines of Python against the tool API
+        "code_timeout_sec": 120,  # (Cloudflare-style "Code Mode": fewer model round trips, several steps at once)
+    },
     "clipboard": {
         "enabled": True,          # remember copied text locally ("what did I copy?"); turn off to stop recording
         "keep_days": 7,
@@ -181,7 +185,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api", "voice", "rag", "clipboard", "organizer", "dev", "web", "routines", "modes", "plugins", "telegram", "alerts", "hud")  # noqa: E501
+             "api", "voice", "rag", "clipboard", "organizer", "dev", "web", "agent", "routines", "modes", "plugins", "telegram", "alerts", "hud")  # noqa: E501
 
 
 class ConfigError(Exception):

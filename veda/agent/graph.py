@@ -130,6 +130,20 @@ class LlmAgent:
                                     client_kwargs={"timeout": float(oc.get("timeout_sec", 180))})
         return self._chat
 
+    def _ask_code(self, system: str, user: str) -> str:
+        """One non-streaming question to the brain model for code (temperature 0, no tools bound)."""
+        from langchain_core.messages import HumanMessage, SystemMessage
+
+        if self.model is not None:
+            return self._text(self.model.invoke([SystemMessage(system), HumanMessage(user)]).content)
+        from langchain_ollama import ChatOllama
+
+        oc = self.cfg["ollama"]
+        model = ChatOllama(model=oc["brain_model"], base_url=oc["host"], temperature=0, num_predict=350,
+                           keep_alive=oc.get("keep_alive", "30m"),
+                           client_kwargs={"timeout": float(oc.get("timeout_sec", 180))})
+        return self._text(model.invoke([SystemMessage(system), HumanMessage(user)]).content)
+
     @staticmethod
     def _text(content: Any) -> str:
         if isinstance(content, list):  # some models return content blocks
@@ -149,6 +163,14 @@ class LlmAgent:
             out = self._chat_model().invoke([SystemMessage(chat_prompt(self.cfg)), *messages])
             return self._text(out.content) or "Hmm, I lost my words for a second. Say that again?"
         log.info("llm tools offered: %s", ", ".join(names))
+        if self.cfg.get("agent", {}).get("code_mode"):
+            try:
+                from veda.agent import codemode
+
+                recent = chr(10).join(f"User: {u}{chr(10)}VEDA: {r[:300]}" for u, r in (history or [])[-3:])
+                return codemode.answer(self.cfg, self.registry, text, names, recent, self._ask_code)
+            except codemode.CodeError as exc:  # the model's code never worked: fall back to ordinary tool calls
+                log.info("code mode gave up (%s); using tool calls", exc)
         graph = build_graph(self.cfg, self.registry, self.model, only=names)
         result = graph.invoke({"messages": messages}, {"recursion_limit": self.max_steps})
         return self._text(result["messages"][-1].content) or "Done."
