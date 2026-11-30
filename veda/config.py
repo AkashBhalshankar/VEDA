@@ -98,6 +98,28 @@ DEFAULTS: dict[str, Any] = {
             "home_country": "India",  # added to funding / market searches for startup research
         },
     },
+    "routines": {
+        "enabled": True,          # false = nothing runs by itself
+        "morning_briefing": {"enabled": True, "time": "08:00", "grace_min": 360, "news": False},
+        "nightly_cleanup": {"enabled": True, "time": "22:30", "grace_min": 120, "min_mb": 500},  # only suggests
+        "weekly_report": {"enabled": True, "day": "sun", "time": "18:00", "grace_min": 1440},
+    },
+    "modes": {
+        "coding": {"open": ["code"], "say": "Coding mode is on."},
+        "study": {"focus_minutes": 25, "say": "Study mode: a 25-minute focus block has started."},
+        "night": {"mute": True, "say": "Night mode. I'll stay quiet; unmute me when you need me."},
+        "job-search": {"open": ["https://www.linkedin.com/jobs/", "https://www.naukri.com/"],
+                       "say": "Job-search mode is on."},
+        "gaming": {"close": ["onedrive", "teams", "spotify"], "say": "Gaming mode is on."},
+    },
+    "plugins": {"enabled": True, "dir": "plugins"},
+    "telegram": {
+        "enabled": False,         # create a bot with @BotFather (free), then fill token and chat_id
+        "token": "",              # or env VEDA_TELEGRAM_TOKEN
+        "chat_id": 0,             # only this chat is answered; message the bot once to learn it
+        "allow_actions": False,   # true = "yes" / "undo" work from the phone too
+        "forward_notices": True,  # reminders and finished reports also go to the phone
+    },
     "clipboard": {
         "enabled": True,          # remember copied text locally ("what did I copy?"); turn off to stop recording
         "keep_days": 7,
@@ -155,7 +177,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api", "voice", "rag", "clipboard", "organizer", "dev", "web", "alerts", "hud")
+             "api", "voice", "rag", "clipboard", "organizer", "dev", "web", "routines", "modes", "plugins", "telegram", "alerts", "hud")  # noqa: E501
 
 
 class ConfigError(Exception):
@@ -244,6 +266,7 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     rag = cfg["rag"]
     rag["roots"] = [expand_path(p, base_dir) for p in rag.get("roots") or []]
     rag["index_file"] = expand_path(rag["index_file"], paths["data_dir"])
+    cfg["plugins"]["dir"] = expand_path(cfg["plugins"]["dir"], base_dir)
     voice = cfg["voice"]
     voice["models_dir"] = expand_path(voice["models_dir"], base_dir)
     cfg["hud"]["dist_dir"] = expand_path(cfg["hud"]["dist_dir"], base_dir)

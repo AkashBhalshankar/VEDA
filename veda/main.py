@@ -313,6 +313,26 @@ def build_server(cfg: dict, voice: bool, assistant=None, voice_deps: dict | None
     app.state.scheduler = Scheduler(prod.reminders, prod.pomodoro, notifier)
     assistant.registry.dev.notify = lambda text: notifier("notice", text, {})  # e.g. "the model finished downloading"
     assistant.registry.web.notify = assistant.registry.dev.notify  # "your research report is ready"
+    auto = assistant.registry.auto
+    auto.notify = assistant.registry.dev.notify  # "the Defender scan finished", "3 Windows updates waiting"
+    auto.modes.set_muted = hub.set_muted  # night mode mutes the microphone
+    auto.routines.deliver = notifier
+    auto.routines.briefing_fn = app.state.hud.briefing
+    if cfg["routines"]["morning_briefing"].get("news") and cfg["web"].get("enabled", True):
+        from veda.web.search import WebSearch
+
+        auto.routines.news_fn = lambda: [r.title for r in WebSearch(cfg).search("top news today", 5)]
+    app.state.routines = auto.routines
+    app.state.telegram = None
+    if cfg["telegram"].get("enabled"):
+        from veda.agent.assistant import Session
+        from veda.auto.telegram import TelegramBot
+
+        phone = Session()
+        bot = TelegramBot(cfg, lambda text: assistant.handle(text, phone).text)
+        auto.telegram = bot
+        app.state.telegram = bot
+        notifier.forward = bot.notify  # reminders and notices reach the phone too
     app.state.clipboard = None
     if cfg["clipboard"].get("enabled", True):
         from veda.productivity.clip import ClipboardMonitor
@@ -335,6 +355,9 @@ def run_serve(cfg: dict, voice: bool = False) -> int:
     if service:
         service.start()
     app.state.scheduler.start()
+    app.state.routines.start()
+    if app.state.telegram and app.state.telegram.start():
+        safe_print("Telegram bot: listening.")
     if app.state.clipboard:
         app.state.clipboard.start()
     safe_print(f"VEDA HUD: http://127.0.0.1:{port}/hud/   chat: http://127.0.0.1:{port}/  (Ctrl+C to stop)")

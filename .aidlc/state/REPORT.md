@@ -1,5 +1,18 @@
 # AIDLC report - VEDA
 
+## Phase 8 (Automation and polish)
+
+| Phase | Result |
+|---|---|
+| intake | VEDA.md 6.7 and Phase 8: scheduled routines, Telegram bot, Defender and update checks, plugin system, mode profiles, macro recorder; voice-ID / face unlock are optional-later and left out |
+| build | `veda/auto/{routines,winsec,modes,macros,plugins,telegram,actions}.py`, 11 tools + plugin tools, router rules, `routines/modes/plugins/telegram` config, server wiring (HUD notice, speech, phone forward), `plugins/README.md` + example |
+| unit / integration tests | 848 Python total (+61 in `test_auto.py`), 19 UI; coverage 94% |
+| system test | Real Defender status (1.2 s), real Windows Update check (12 s, none pending), real briefing from the live HUD data, real weekly report from the live database. Telegram is tested with a fake HTTP layer only (no bot token available) |
+| heal | macro name kept the word "called"; "run tidy" without the word routine is not a macro (by design); stray backspace characters from shell quoting removed |
+| review | nightly routine only suggests; scan and mode-with-close need approval; macros replay through the assistant so safety approvals remain; Telegram answers only the configured chat, refuses approvals by default, token kept out of logs; plugins are the owner's own code (documented); mode targets come only from veda.yaml, never from chat |
+| quality_gate | ruff clean; no new dependencies |
+| deploy | git push + GitHub Actions CI |
+
 ## Phase 5 (Web and research mode)
 
 | Phase | Result |

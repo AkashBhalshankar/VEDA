@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, create_model
 
+from veda.auto.actions import AutoActions
 from veda.dev.actions import DevActions
 from veda.productivity.actions import Productivity
 from veda.rag.service import RagService
@@ -72,11 +73,15 @@ class Registry:
         self.dev = DevActions(cfg, safety, get_clipboard=lambda: self.prod._backend().get_text())
         self.dev.on_model_change = lambda: self.on_model_change and self.on_model_change()
         self.web = WebActions(cfg)
+        self.auto = AutoActions(cfg, safety, self.prod)
+        self.auto.routines.junk_fn = lambda: files.find_junk(cfg, env=junk_env, max_files=self.max_files)
+        self.auto.routines.commits_fn = lambda: self.dev.standup("week")[0]
         self.on_model_change = None  # the assistant resets its language model here after a model switch
         self.max_files = int(cfg["scan"]["max_files"])
         self.top_n = int(cfg["scan"]["top_n"])
         self.last_proposal: Proposal | None = None
         self.tools: dict[str, Tool] = {t.name: t for t in self._build()}
+        self._add_plugins()
 
     def call(self, name: str, args: dict | None = None) -> ToolResult:
         """Run a tool by name with validated args; errors become a short text result."""
@@ -443,6 +448,65 @@ class Registry:
                           "the language model. Use the encrypted vault in a terminal: 'python -m veda vault init' "
                           "once, then 'vault add <name>' and 'vault get <name>' (it copies the secret to your "
                           "clipboard for 20 seconds). You type the passphrase there; it is never stored.")
+
+    # ---- automation: routines, Windows security, modes, plugins -----------------------------------------
+
+    def _auto_tools(self) -> list[Tool]:
+        a = self.auto
+        txt = (str, ..., "what the user said")
+        specs = [
+            ("routine_briefing", "Give the morning briefing now.", a.briefing, {}, "read"),
+            ("routine_weekly", "Write the weekly report now.", a.weekly, {}, "read"),
+            ("routines_status", "Which scheduled routines are on and when they run.", a.routines_status, {}, "read"),
+            ("routine_set", "Turn a scheduled routine on or off, or change its time.", a.routine_set, {"text": txt},
+             "read"),
+            ("defender_status", "Is Windows Defender on and up to date.", a.defender_status, {}, "read"),
+            ("defender_scan", "Propose a Windows Defender quick scan.", a.defender_scan, {}, "propose"),
+            ("update_check", "Check for pending Windows updates (background).", a.update_check, {}, "read"),
+            ("modes_list", "List the mode profiles.", a.modes_list, {}, "read"),
+            ("mode_switch", "Switch to a mode profile (coding, study, night, ...).", a.mode_switch, {"text": txt},
+             "propose"),
+            ("mode_off", "Leave the current mode.", a.mode_off, {}, "read"),
+            ("plugins_list", "List installed plugins.", a.plugins_list, {}, "read"),
+        ]
+        return [Tool(name, desc, self._wrap(fn), kind=kind, llm=False, params={k: v for k, v in params.items()})
+                for name, desc, fn, params, kind in specs]
+
+    @staticmethod
+    def _wrap(fn):
+        def run(**kwargs) -> ToolResult:
+            out = fn(**kwargs)
+            return ToolResult(out[0], out[1] if len(out) > 1 else None, out[2] if len(out) > 2 else None)
+
+        return run
+
+    def _add_plugins(self) -> None:
+        for t in self._auto_tools():
+            self.tools[t.name] = t
+        for pt in self.auto.plugin_tools:
+            if pt.name in self.tools:
+                self.auto.plugin_problems.append(f"{pt.plugin}: a built-in tool is called '{pt.name}'")
+                continue
+            self.tools[pt.name] = Tool(pt.name, pt.description, self._plugin_runner(pt), params=pt.params)
+        self.plugin_names = {p.name for p in self.auto.plugin_tools if p.name in self.tools}
+
+    @staticmethod
+    def _plugin_runner(pt):
+        def run(**kwargs) -> ToolResult:
+            out = pt.func(**kwargs)
+            if isinstance(out, tuple):
+                return ToolResult(str(out[0]), out[1] if len(out) > 1 else None)
+            return ToolResult(str(out))
+
+        return run
+
+    def plugin_intent(self, text: str):
+        """A plugin whose trigger matches what was said: (tool name, args) or None."""
+        t = self.auto.plugin_match(text)
+        if t is None or t.name not in self.tools:
+            return None
+        first = next((k for k, (typ, _d, _h) in t.params.items() if typ is str), None)
+        return t.name, ({first: text} if first else {})
 
     # ---- web and research -------------------------------------------------------------------------
 

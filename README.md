@@ -77,6 +77,14 @@ Say or type: "remind me at 5 pm to call the bank", "remind me every weekday at 8
 for 45 minutes", "mark calculus as learned", "how is my preparation going", "what should I study next". Also:
 "spent 200 on lunch", "how much did I spend this month", "journal: ...", "read my journal".
 
+## Automation
+
+- Routines: morning briefing, nightly cleanup suggestion (never deletes), weekly report. Say "scheduled routines".
+- "is defender on", "run a defender scan", "check for windows updates".
+- Modes: "switch to study mode", "night mode", "gaming mode" (edit `modes:` in `veda.yaml`).
+- Taught routines: "teach you a routine called X" ... "stop recording" ... "run the X routine".
+- Plugins in `plugins/`; optional Telegram bot (`telegram:` in `veda.yaml`).
+
 ## Web and research
 
 - "search the web for best laptops under 50000", "summarize https://...", "research solid state batteries",

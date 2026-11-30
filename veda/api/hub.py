@@ -56,11 +56,17 @@ class Notifier:
 
     def __init__(self, hub: Hub, cfg: dict, productivity: Any, speak: Any = None):
         self.hub, self.cfg, self.prod, self.speak = hub, cfg, productivity, speak
+        self.forward: Any = None  # e.g. the Telegram bot
 
     def __call__(self, kind: str, text: str, data: dict) -> None:
         from veda import persona
 
         self.hub.publish({"type": kind, "text": text, **data})
+        if self.forward is not None:
+            try:
+                self.forward(text)
+            except Exception:  # the phone is optional; the HUD and voice still work
+                log.exception("could not forward %s", kind)
         if kind == "reminder" and data.get("id") is not None:
             self.prod.last_reminder_id = data["id"]
         if self.speak is not None and self.cfg["voice"].get("speak", True):

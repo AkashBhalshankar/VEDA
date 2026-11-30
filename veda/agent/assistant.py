@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
 from veda.agent.graph import LlmAgent
 from veda.agent.registry import Registry
 from veda.agent.router import route
+from veda.auto.macros import macro_name
 from veda.persona import smalltalk
 from veda.safety import Safety
 
@@ -18,6 +20,13 @@ HELP = ("Try: \"what's eating my disk?\", \"clean junk\", \"find duplicates in D
         "\"system health\", \"top processes\", \"startup apps\", \"kill notepad\", then \"yes, do it\" or "
         "\"undo that\".")
 
+
+
+def run_name(text: str) -> str:
+    """'run the morning setup routine' -> 'morning setup'."""
+    t = re.sub(r"^\W*(please\s+)?(run|play|replay|do|start|delete|remove|forget)\b|\b(my|the|a|macro|routine|taught|"
+               r"called|named|please)\b", " ", text, flags=re.I)
+    return re.sub(r"\s+", " ", t).strip(" .!?").lower()
 
 
 @dataclass
@@ -58,9 +67,20 @@ class Assistant:
         log.info("chat intent=%s pending=%s", reply.intent, session.pending)
         return reply
 
+    META = ("confirm", "confirm_again", "cancel", "undo", "smalltalk", "macro_record", "macro_stop", "macro_run",
+            "macro_list", "macro_delete")
+
     def _handle(self, text: str, session: Session) -> Reply:
         intent = route(text)
         name = intent.name if intent else None
+        macros = self.registry.auto.macros
+        if macros.recording and name not in self.META and text.strip():
+            macros.add(text)  # teach by doing: the step is remembered and also carried out now
+        if name and name.startswith("macro_"):
+            return self._macro(name, text, session)
+        if name == "telegram_status":
+            bot = getattr(self.registry.auto, "telegram", None)
+            return Reply(bot.status() if bot else "The Telegram bot is off (telegram.enabled in veda.yaml).", name)
         if name in ("confirm", "confirm_again"):
             return self._approve(session, second=(name == "confirm_again"), intent=name)
         if name == "cancel":
@@ -78,7 +98,35 @@ class Assistant:
             return self._smalltalk(intent.args["kind"], session)
         if intent is not None:
             return self._tool_reply(name, self.registry.call(name, intent.args), session)
+        plug = self.registry.plugin_intent(text)
+        if plug is not None:
+            return self._tool_reply(plug[0], self.registry.call(plug[0], plug[1]), session)
         return self._llm(text, session)
+
+    def _macro(self, name: str, text: str, session: Session) -> Reply:
+        macros = self.registry.auto.macros
+        if name == "macro_record":
+            return Reply(macros.start(macro_name(text)), name)
+        if name == "macro_stop":
+            return Reply(macros.stop(), name)
+        if name == "macro_list":
+            return Reply(macros.listing(), name)
+        target = run_name(text)
+        if name == "macro_delete":
+            return Reply(macros.delete(target), name)
+        steps = macros.get(target)
+        if steps is None:
+            return Reply(f"I don't have a routine called '{target}'. " + macros.listing(), name)
+        lines = []
+        for i, step in enumerate(steps, 1):
+            reply = self.handle(step, session)
+            first = reply.text.strip().splitlines()[0][:90] if reply.text.strip() else ""
+            lines.append(f"{i}. {step} -> {first}")
+            if reply.proposal:  # a safety approval is needed: the routine waits for your yes
+                lines.append(f"Stopped at step {i}: it needs your approval. Say yes to continue, then run the "
+                             "routine again for the remaining steps.")
+                break
+        return Reply(f"Ran '{target}':" + chr(10) + chr(10).join(lines), name)
 
     def _smalltalk(self, kind: str, session: Session) -> Reply:
         """Instant in-character replies (no LLM wait on a CPU-only laptop); rotates phrasing for variety."""

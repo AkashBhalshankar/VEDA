@@ -1,5 +1,27 @@
 # Changelog
 
+## Phase 8 - Automation and polish (2026-11-30)
+- Scheduled routines (run inside VEDA, missed ones catch up when it starts within a grace window): **morning
+  briefing** (08:00: health score, alerts, new downloads, reminders, to-dos, study progress; optional top news),
+  **nightly cleanup check** (22:30: only *suggests* "say 'clean junk'", never deletes) and **weekly report**
+  (Sunday 18:00: spending, study hours, focus sessions, to-dos, PC health, disk, commits; saved in `reports/`).
+  "give me the briefing", "weekly report", "scheduled routines", "turn off the nightly cleanup", "set the morning
+  briefing at 7:30" (kept in the database, `veda.yaml` is not rewritten).
+- Windows security: "is defender on" (real-time protection, definitions age, last scan), "run a defender scan"
+  (needs your yes, runs Defender's own quick scan in the background), "check for windows updates".
+- Mode profiles (`modes:` in veda.yaml): coding, study, night, job-search, gaming. "switch to study mode" opens
+  your apps / links, starts a focus block, mutes the microphone; modes that close programs ask first. "exit mode".
+- Macro recorder: "teach you a routine called morning setup", do the steps, "stop recording", then "run the morning
+  setup routine". A macro is only the things you said; replay goes through the normal assistant, so every safety
+  approval still applies and replay pauses at the first one.
+- Plugins: drop a `.py` file in `plugins/` (see `plugins/README.md`) with a tool schema and optional trigger
+  phrases; broken plugins are skipped with a reason ("list plugins").
+- Telegram bot (free, off by default): create a bot with @BotFather, set `telegram.enabled/token/chat_id`. Only your
+  chat is answered, "yes"/"undo" from the phone are refused unless `telegram.allow_actions` is true, notices and
+  reminders are forwarded to the phone. The token is never logged.
+- Not built (marked optional/later in the plan): voice-ID, face unlock, time tracker / app analytics, automatic
+  wallpaper by time of day.
+
 ## Phase 5 - Web and research mode (2026-11-30)
 - "Search the web for ...", "google ...", "latest news on ..." give the top results with links. "Summarize <link>"
   reads one page and gives a few cited bullet points.

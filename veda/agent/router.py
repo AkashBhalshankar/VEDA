@@ -62,6 +62,42 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("web_search", re.compile(
         r"\b(search|google|look ?up|find)\b.*\b(the )?(web|internet|online|google)\b|^\W*google\b|"
         r"^\W*(web search|search online)\b|\blatest news (on|about)\b|\bwhat'?s the latest (news )?(on|about)\b", _I)),
+    # automation: taught routines (macros), scheduled routines, Windows security, modes, plugins
+    ("macro_stop", re.compile(r"\b(stop|finish|end|done|save)\b.*\brecording\b|^\W*that'?s (it|the routine|all the steps)\W*$",  # noqa: E501
+                              _I)),
+    ("macro_record", re.compile(
+        r"\b(teach|train)\b.*\b(routine|macro)\b|\b(start|begin)\b.*\brecord(ing)?\b.*\b(routine|macro)\b|"
+        r"\brecord (a |the |new )?(macro|routine)\b", _I)),
+    ("macro_list", re.compile(r"\b(list|show|what)\b.*\b(macros|taught routines|learned routines)\b|\bmy macros\b", _I)),  # noqa: E501
+    ("macro_delete", re.compile(r"\b(delete|remove|forget)\b.*\b(macro|taught routine)\b", _I)),
+    ("macro_run", re.compile(
+        r"^\W*(please\s+)?(run|play|replay|do|start)\b.*\b(macro|routine)\b|\b(run|play|replay)\b.*\bmy\b.*\b(routine|macro)\b",
+        _I)),
+    ("routine_set", re.compile(
+        r"\b(turn|switch)\s+(on|off)\b.*\b(briefing|nightly|weekly report|cleanup check)\b|"
+        r"\b(disable|enable|set|change|move|skip)\b.*\b(morning briefing|nightly cleanup|weekly report|briefing)\b", _I)),  # noqa: E501
+    ("routines_status", re.compile(
+        r"\b(scheduled|automatic|daily) routines\b|\bwhat('s| is) scheduled\b|\broutine status\b", _I)),
+    ("routine_weekly", re.compile(r"\bweekly report\b|\breport for (the|this) week\b|\bweek in review\b", _I)),
+    ("routine_briefing", re.compile(
+        r"\bbriefing\b|\bbrief me\b|\bwhat'?s (on )?(my|the) (day|agenda|schedule)\b|\bplan (for )?(my |the )?day\b", _I)),  # noqa: E501
+    ("defender_scan", re.compile(
+        r"\b(run|start|do|launch)\b.*\b(defender|virus|malware|antivirus)\b.*\bscan\b|\bscan\b.*\b(for )?(viruses|malware)\b|"  # noqa: E501
+        r"\bvirus scan\b|\bdefender scan\b", _I)),
+    ("defender_status", re.compile(
+        r"\b(defender|antivirus|virus protection|windows security)\b|\bis (my )?(pc|computer|laptop) (safe|protected|secure)\b|"  # noqa: E501
+        r"\bam i protected\b", _I)),
+    ("update_check", re.compile(
+        r"\b(check|any|are there|pending|available)\b.*\b(windows )?updates?\b|\bwindows update\b|"
+        r"\bis windows up to date\b", _I)),
+    ("modes_list", re.compile(r"\b(list|show|what)\b.*\bmodes\b|\bmy modes\b", _I)),
+    ("mode_off", re.compile(
+        r"\b(exit|leave|end|stop|turn off|disable)\b.*\b(?!focus)\w+ mode\b|\bmode off\b|^\W*normal mode\b", _I)),
+    ("mode_switch", re.compile(
+        r"^\W*(please\s+)?(switch to|switch into|go (in)?to|enter|start|activate|enable|turn on|begin)\b.*\bmode\b|"
+        r"^\W*(?!focus\b)[\w-]+( [\w-]+)? mode( on| please)?\W*$", _I)),
+    ("plugins_list", re.compile(r"\b(list|show|what)\b.*\bplugins?\b|\bmy plugins\b", _I)),
+    ("telegram_status", re.compile(r"\btelegram\b", _I)),
     # developer mode
     ("dev_restore", re.compile(r"\b(restore|revert|roll ?back|go back to|undo)\b.*\bcheckpoint\b", _I)),
     ("dev_checkpoint", re.compile(
@@ -267,7 +303,8 @@ def route(text: str) -> Intent | None:
             args["text"] = text
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
-        if name in ("research", "read_page"):
+        if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
+                    "macro_delete"):
             args["text"] = text
         if name == "web_search":
             args["query"] = text
