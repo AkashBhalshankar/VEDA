@@ -276,7 +276,7 @@ def test_schema_upgrades_from_version_2(tmp_path):
     ("I spent an hour on DSA", "prep_log"),
     ("mark transformers as learned", "prep_mark"), ("I revised transformers", "prep_mark"),
     ("how is my preparation going", "prep_status"), ("prep status", "prep_status"),
-    ("what should I study today", "prep_next"),
+    ("what should I study today", "study_today"),
     # not hijacked
     ("mark buy milk as done", "finish_todo"), ("I finished the report", "finish_todo"),
     ("add a task study dsa", "add_todo"), ("remind me to study at 6 pm", "set_reminder"),

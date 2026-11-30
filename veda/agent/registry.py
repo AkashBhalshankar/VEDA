@@ -18,9 +18,10 @@ from veda.auto.actions import AutoActions
 from veda.dev.actions import DevActions
 from veda.fun import Fun
 from veda.productivity.actions import Productivity
+from veda.productivity.study import StudyActions, StudyPlan
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
-from veda.tools import apps, files, health, system
+from veda.tools import apps, desktop, files, health, system
 from veda.tools.organize import plan_moves
 from veda.web.actions import WebActions
 
@@ -105,6 +106,8 @@ class Registry:
         self.dev.on_model_change = lambda: self.on_model_change and self.on_model_change()
         self.web = WebActions(cfg)
         self.auto = AutoActions(cfg, safety, self.prod)
+        self.study_plan = StudyPlan((cfg.get("study") or {}).get("plan_file"))
+        self.study = StudyActions(self.study_plan, focus=lambda minutes: self.prod.focus("start", minutes)[0])
         self.fun = Fun(cfg, on_persona_change=lambda: self.on_model_change and self.on_model_change())
         self.auto.routines.junk_fn = lambda: files.find_junk(cfg, env=junk_env, max_files=self.max_files)
         self.auto.routines.commits_fn = lambda: self.dev.standup("week")[0]
@@ -509,6 +512,14 @@ class Registry:
              lambda text: self.show_screen(text), {"text": txt}, "read"),
             ("open_app", "Open a program: camera, Notepad, calculator, Paint, File Explorer, Settings, browser.",
              lambda text: apps.open_app(text, self.cfg.get("apps")), {"text": txt}, "read"),
+            ("desktop", "Control the desktop: Camera video and photos, media keys, "
+             "volume, minimize/maximize/close windows, screenshots, click a button by name, type text.",
+             lambda text: desktop.run(text), {"text": txt}, "read"),
+            ("study_today", "Today's study plan: what to study and when.", self.study_today, {}, "read"),
+            ("study_start", "Start studying: pick the current or next task from the plan and start a focus timer.",
+             self.study.start, {}, "read"),
+            ("study_done", "Tick off the current study task in the plan.", self.study.done, {}, "read"),
+            ("study_status", "Progress on the study plan.", self.study.status, {}, "read"),
             ("fun_joke", "Tell a joke.", lambda: (self.fun.joke(), None), {}, "read"),
             ("fun_wisdom", "Share a word of wisdom.", lambda: (self.fun.wisdom(), None), {}, "read"),
             ("fun_motivate", "Give a pep talk.", lambda: (self.fun.motivate(), None), {}, "read"),
@@ -517,6 +528,13 @@ class Registry:
         ]
         return [Tool(name, desc, self._wrap(fn), kind=kind, llm=False, params={k: v for k, v in params.items()})
                 for name, desc, fn, params, kind in specs]
+
+    def study_today(self) -> tuple[str, Any]:
+        """The study plan file if you have one, otherwise the preparation tracker's suggestion."""
+        if self.study_plan.load() is not None:
+            return self.study.today()
+        r = self.prep_next()
+        return r.text, r.data
 
     def show_screen(self, text: str) -> tuple[str, Any]:
         from veda.api.panels import screen_from_text

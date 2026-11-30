@@ -3,6 +3,7 @@ and Hindi go to their own models because stock small/base Whisper write them in 
 
 from __future__ import annotations
 
+import difflib
 import logging
 import time
 from collections.abc import Callable
@@ -12,6 +13,7 @@ from typing import Any
 
 import numpy as np
 
+from veda.voice.correct import hint_prompt
 from veda.voice.lazy import Lazy
 
 log = logging.getLogger("veda.voice")
@@ -74,10 +76,12 @@ class SpeechToText:
         start = self.clock()
         kwargs = {"beam_size": 1, "without_timestamps": True, "condition_on_previous_text": False}
         used = self.opts["model"]
+        hint = self._hint()
         if self.forced:  # language fixed in config: skip detection
             lang, prob = self.forced, 1.0
             model = self.by_lang.get(lang, self.base)
-            segments, _ = model.get().transcribe(audio, language=lang, **kwargs)
+            opts = self._with_hint(kwargs) if lang == "en" else kwargs
+            segments, _ = model.get().transcribe(audio, language=lang, **opts)
             used = self.opts["models"][lang] if lang in self.by_lang else used
         else:
             segments, info = self.base.get().transcribe(audio, **kwargs)  # segments decode lazily
@@ -89,6 +93,7 @@ class SpeechToText:
                 segments, _ = self.base.get().transcribe(audio, language=lang, **kwargs)
         segs = list(segments)
         text = " ".join(s.text.strip() for s in segs).strip()
+        text = self._unecho(text, hint)
         avg = float(np.mean([s.avg_logprob for s in segs])) if segs else -10.0
         no_speech = float(max((s.no_speech_prob for s in segs), default=1.0))
         confident = (bool(text) and avg >= float(self.opts["min_avg_logprob"])
@@ -97,13 +102,29 @@ class SpeechToText:
         log.info("stt %s (%.2f) via %s in %.1fs, logprob %.2f: %s", lang, prob, used, result.seconds, avg, text)
         return result
 
+    def _hint(self) -> str:
+        """Words VEDA understands, given to Whisper as a prompt so command words are heard correctly."""
+        return hint_prompt() if self.opts.get("hints", True) else ""
+
+    def _with_hint(self, kwargs: dict) -> dict:
+        hint = self._hint()
+        return {**kwargs, "initial_prompt": hint} if hint else kwargs
+
+    @staticmethod
+    def _unecho(text: str, hint: str) -> str:
+        """On silence or noise Whisper sometimes just repeats its prompt: treat that as nothing heard."""
+        if hint and text and difflib.SequenceMatcher(None, text.lower(), hint.lower()).ratio() > 0.85:
+            return ""
+        return text
+
     def transcribe_as(self, audio: np.ndarray, language: str) -> Transcript:
         """One fast pass with the base model in a fixed language (used to check for the wake phrase)."""
         start = self.clock()
+        extra = self._with_hint({}) if language == "en" else {}
         segments, _ = self.base.get().transcribe(audio, language=language, beam_size=1, without_timestamps=True,
-                                                 condition_on_previous_text=False)
+                                                 condition_on_previous_text=False, **extra)
         segs = list(segments)
-        text = " ".join(s.text.strip() for s in segs).strip()
+        text = self._unecho(" ".join(s.text.strip() for s in segs).strip(), self._hint())
         avg = float(np.mean([s.avg_logprob for s in segs])) if segs else -10.0
         no_speech = float(max((s.no_speech_prob for s in segs), default=1.0))
         return Transcript(text, language, 1.0, avg, no_speech, self.opts["model"], bool(text),

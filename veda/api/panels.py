@@ -18,7 +18,7 @@ from veda.tools import system
 
 log = logging.getLogger("veda.panels")
 
-SCREENS = ("home", "system", "day", "dev", "files", "activity", "control")
+SCREENS = ("home", "study", "system", "day", "dev", "files", "activity", "control")
 # What an answer is about decides which screen is worth showing (JARVIS puts the relevant panel up by itself).
 SCREEN_FOR = {
     "system_health": "system", "temperatures": "system", "disk_health": "system", "top_processes": "system",
@@ -29,6 +29,7 @@ SCREEN_FOR = {
     "focus_timer": "day", "add_expense": "day", "expense_summary": "day", "list_expenses": "day",
     "add_journal": "day", "read_journal": "day", "prep_add_goal": "day", "prep_add_topics": "day",
     "prep_log": "day", "prep_mark": "day", "prep_status": "day", "prep_next": "day", "routine_briefing": "home",
+    "study_today": "study", "study_start": "study", "study_done": "study", "study_status": "study",
     "dev_projects": "dev", "dev_add_project": "dev", "dev_switch_project": "dev", "dev_remember": "dev",
     "dev_project_info": "dev", "dev_status": "dev", "dev_checkpoint": "dev", "dev_restore": "dev",
     "dev_commit": "dev", "dev_push": "dev", "dev_tests": "dev", "dev_explain": "dev", "dev_standup": "dev",
@@ -40,7 +41,8 @@ SCREEN_FOR = {
     "persona_switch": "control", "telegram_status": "control",
 }
 _SCREEN_WORDS = {
-    "home": r"home|main|overview|dashboard|start", "system": r"system|health|pc|computer|performance|hardware",
+    "home": r"home|main|overview|dashboard|start",
+    "study": r"study|studying|study plan|learning|studies|syllabus", "system": r"system|health|pc|computer|performance|hardware",  # noqa: E501
     "day": r"my day|day|today|schedule|planner|tasks|to-?dos?|productivity",
     "dev": r"dev|developer|code|coding|project|projects|git",
     "files": r"files?|reports?|research|documents?|index",
@@ -86,8 +88,20 @@ class Panels:
         self.reg = assistant.registry
 
     def get(self, name: str) -> dict:
-        return {"home": self.home, "system": self.system, "day": self.day, "dev": self.dev, "files": self.files,
+        return {"home": self.home, "study": self.study, "system": self.system, "day": self.day, "dev": self.dev, "files": self.files,  # noqa: E501
                 "activity": self.activity, "control": self.control}[name]()
+
+    # ---- study --------------------------------------------------------------------------------------------
+
+    def study(self) -> dict:
+        st = self.reg.study_plan.state()
+        if st.get("loaded"):
+            st["focus"] = _safe(lambda: self._focus(), {})
+        return st
+
+    def _focus(self) -> dict:
+        pomo = self.reg.prod.pomodoro
+        return {"phase": pomo.phase, "remaining": pomo.remaining(), "minutes_today": pomo.minutes_today()}
 
     # ---- home ---------------------------------------------------------------------------------------------
 

@@ -83,6 +83,7 @@ def test_buddy_persona_uses_your_name_and_a_warmer_model(cfg):
     assert P.address(cfg) == "Akash" and P.temperature(cfg) == 0.6
     assert "Akash" in P.line(cfg, "reminder") and P.ack(cfg, 0) == "Sure thing."
     assert "close friend" in P.system_prompt(cfg) and "helpline" in P.system_prompt(cfg)
+    assert "never argue" in P.system_prompt(cfg).lower() and "polite" in P.chat_prompt(cfg).lower()
     assert "Catch you later, Akash" in P.smalltalk(cfg, "bye", 0) and P.is_bye(P.smalltalk(cfg, "bye", 0))
     cfg["friend_address"] = "boss"
     assert P.address(cfg) == "boss"

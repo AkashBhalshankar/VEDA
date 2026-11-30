@@ -7,7 +7,8 @@ from veda.tools.apps import open_app
 
 def test_open_camera_is_routed_not_chatted():
     r = route("open camera to record my video")
-    assert r and r.name == "open_app"
+    assert r and r.name == "desktop"  # opens the Camera and starts recording
+    assert route("open camera").name == "open_app"
     assert route("turn on the webcam").name == "open_app"
     assert route("open settings").name == "open_app"
 

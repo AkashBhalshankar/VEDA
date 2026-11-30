@@ -27,3 +27,7 @@ ui/src-tauri/target/
 ui/src-tauri/gen/
 ui/src-tauri/build.log
 ui/electron-debug.log
+
+# personal study plan (VEDA writes your done ticks into it)
+study_plan.json
+study_plan.json.bak

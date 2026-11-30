@@ -95,6 +95,9 @@ class Assistant:
         if tool is not None and tool.llm and self.cfg.get("agent", {}).get("code_mode") and is_compound(text):
             intent, name = None, None  # several requests in one: let Code Mode do all the steps, not just the first
         macros = self.registry.auto.macros
+        stop_words = r"\b(stop|finish|end|done|save)\b.*\brecording\b"
+        if macros.recording and name == "desktop" and re.search(stop_words, text, re.I):
+            name = "macro_stop"  # while teaching a routine, "stop recording" ends the routine, not the camera
         if macros.recording and name not in self.META and text.strip():
             macros.add(text)  # teach by doing: the step is remembered and also carried out now
         if name and name.startswith("macro_"):

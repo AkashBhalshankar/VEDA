@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from veda.tools import apps
+from veda.tools import apps, desktop
 from veda.tools import convert as conv
 
 
@@ -17,10 +17,12 @@ class Intent:
 
 _I = re.IGNORECASE
 # Order matters: first match wins.
+_STOP_TEACHING = re.compile(r"\b(stop|finish|end|done|save)\b.*\brecording\b", re.I)
 _RULES: list[tuple[str, re.Pattern]] = [
     ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b(?!.*\bcheckpoint\b)", _I)),
     ("confirm_again", re.compile(r"\bconfirm again\b|\byes,?\s+really\b|\bi'?m sure\b", _I)),
     ("confirm", re.compile(r"^\W*(yes|yeah|yep|ok(ay)?|sure|go ahead|do it|confirm(ed)?|approve[d]?)\b", _I)),
+    ("desktop", re.compile(r".")),
     ("open_app", re.compile(
         r"^(?!.*\bproject\b).*\b(open|launch|start|run|bring up|fire up|turn on|switch on)\b.*" + apps.APP_RE, _I)),
     ("smalltalk:greeting", re.compile(
@@ -90,7 +92,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("macro_list", re.compile(r"\b(list|show|what)\b.*\b(macros|taught routines|learned routines)\b|\bmy macros\b", _I)),  # noqa: E501
     ("macro_delete", re.compile(r"\b(delete|remove|forget)\b.*\b(macro|taught routine)\b", _I)),
     ("macro_run", re.compile(
-        r"^\W*(please\s+)?(run|play|replay|do|start)\b.*\b(macro|routine)\b|\b(run|play|replay)\b.*\bmy\b.*\b(routine|macro)\b",
+        r"^\W*(please\s+)?(run|play|replay|do|start)\b.*\b(macro|routine)\b|\b(run|play|replay)\b.*\bmy\b.*\b(routine|macro)\b",  # noqa: E501
         _I)),
     ("routine_set", re.compile(
         r"\b(turn|switch)\s+(on|off)\b.*\b(briefing|nightly|weekly report|cleanup check)\b|"
@@ -173,6 +175,21 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("calculate", re.compile(
         r"^\W*(please\s+)?(can you\s+)?(calculate|compute|work out|evaluate|what is|what's|whats|how much is|solve)\b"
         r"|^\W*[\d(][\d\s.,+\-*/%()^x×÷]*[\d)]\W*$|\bpercent of\b|\d+\s*%\s*of\b", _I)),
+    # study plan (before the preparation tracker, which also answers "study plan")
+    ("study_done", re.compile(
+        r"\b(mark|tick|check)\b.*\b(study|session|current task|this task|that task)\b.*\b(done|complete[d]?|finished)\b|"  # noqa: E501
+        r"\b(i('ve| have)?|we)\s+(finished|completed|done)\b.*\b(study|session|this task|that task|the task)\b|"
+        r"\bstudy (task |session )?(is )?(done|complete[d]?)\b|\b(task|session) (done|complete[d]?)\b", _I)),
+    ("study_start", re.compile(
+        r"\b(start|begin|resume|continue)\b.*\b(studying|study session|my study|the study|study plan|revision)\b(?!.*\bmode\b)|"  # noqa: E501
+        r"\b(let'?s|time to|ready to|i want to|i'?m going to)\b.*\bstudy(ing)?\b(?!.*\bmode\b)|"
+        r"\bstart (the |my )?(next )?study (task|slot)\b", _I)),
+    ("study_status", re.compile(
+        r"\bstudy (plan )?(progress|status)\b|\bhow('s| is| am)\b.*\b(my )?study(ing)?( plan)?\b.*\b(going|doing|progress)\b|"  # noqa: E501
+        r"\bhow many (days|tasks)\b.*\b(study|plan)\b", _I)),
+    ("study_today", re.compile(
+        r"\bstudy (plan|schedule|timetable|tasks)\b|\bwhat\b.*\b(study|studying)\b.*\btoday\b|"
+        r"\btoday'?s (study|plan|tasks)\b|\bwhat should i study today\b", _I)),
     # preparation tracker
     ("prep_add_topics", re.compile(r"\badd\b.*\b(topics?|chapters?|subjects?|units?)\b", _I)),
     ("prep_next", re.compile(
@@ -201,7 +218,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"\bexpense (report|summary)\b|\bwhat did i spend\b", _I)),
     ("add_expense", re.compile(
         r"\b(add|log|record|note|enter)\b.*\bexpense\b|"
-        r"\b(spent|paid)\b\s*(rs\.?|inr|₹|\$)?\s*\d[\d,.]*(?![\d,.])(?!\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|seconds?)\b)|"
+        r"\b(spent|paid)\b\s*(rs\.?|inr|₹|\$)?\s*\d[\d,.]*(?![\d,.])(?!\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|seconds?)\b)|"  # noqa: E501
         r"^\W*(i )?(just )?(bought|purchased)\b.*\b(for|at)\b.*\d", _I)),
     ("read_journal", re.compile(
         r"\b(read|show|open)\b.*\b(journal|diary)\b|\bwhat did i (write|journal)\b|"
@@ -308,6 +325,8 @@ def route(text: str) -> Intent | None:
         m = pattern.search(text)
         if not m:
             continue
+        if name == "desktop" and (desktop.classify(text) is None or _STOP_TEACHING.search(text)):
+            continue  # "stop recording": macro_stop first; the assistant gives it to the camera if none is taught
         if name in ("confirm", "cancel") and len(text.split()) > 6:
             continue  # "ok, what's eating my disk?" is a question, not an approval
         args: dict = {}
@@ -336,7 +355,7 @@ def route(text: str) -> Intent | None:
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
-                    "macro_delete", "persona_switch", "ui_show", "open_app"):
+                    "macro_delete", "persona_switch", "ui_show", "open_app", "desktop"):
             args["text"] = text
         if name == "web_search":
             args["query"] = text

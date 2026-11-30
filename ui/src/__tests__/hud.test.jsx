@@ -32,6 +32,16 @@ const PANELS = {
     reminders: [{ id: 1, text: "call the bank", at: "2026-11-30T17:26", repeat: null }],
     todos: [{ id: 1, text: "buy milk", due: null }], focus: { phase: "work", remaining: 1500, block: 1, cycles: 4, minutes_today: 5 },
     notes: 2, pending: [] },
+  study: { loaded: true, plan: "90-day study plan", mode: "today", hours_per_day: 6, start: "2026-12-01", end: "2027-02-28", total_days: 90,
+    day: { date: "2026-12-01", weekday: "Tuesday", number: 1, week: 1, off: false, focus: "Array basics | Client-server, IP, DNS", done: 1, total: 3 },
+    tasks: [{ index: 0, time: "09:00-10:30", track: "DSA (Python)", task: "Two Sum (1)", done: true, state: "done", minutes: 90 },
+      { index: 1, time: "10:30-11:30", track: "System design", task: "Theory: Client-server, IP, DNS", done: false, state: "now", minutes: 60 },
+      { index: 2, time: "14:00-16:00", track: "GenAI bootcamp", task: "Live session 1", done: false, state: "later", minutes: 120 }],
+    next: { index: 1 }, progress: { done: 1, total: 385, percent: 0 },
+    tracks: [{ name: "DSA (Python)", done: 1, total: 77 }, { name: "System design", done: 0, total: 77 }],
+    week: [{ date: "2026-12-01", weekday: "Tue", off: false, done: 1, total: 3, today: true }, { date: "2026-12-06", weekday: "Sun", off: true, done: 0, total: 0, today: false }],
+    upcoming: [{ date: "2026-12-02", weekday: "Wed", focus: "Array basics | TCP vs UDP" }],
+    focus: { phase: "idle", remaining: 0, minutes_today: 0 } },
   system: { processes: [{ name: "llama-server.exe", pid: 1, memory: 4 * 1024 ** 3 }], history: [], junk: "Junk: 12 files, 70 MB",
     defender: "Defender: all good", updates: "" },
   day: { date: "2026-11-30T17:00", reminders: [{ id: 1, text: "call the bank", at: "2026-11-30T17:26", repeat: "daily" }],
@@ -78,16 +88,16 @@ function hud(extra = {}) {
 }
 
 describe("shell: navigation, keys and look", () => {
-  it("shows seven screens, starts on Home, and the nav and number keys switch between them", async () => {
+  it("shows eight screens, starts on Home, and the nav and number keys switch between them", async () => {
     hud();
-    expect(SCREENS.map(([id]) => id)).toEqual(["home", "system", "day", "dev", "files", "activity", "control"]);
+    expect(SCREENS.map(([id]) => id)).toEqual(["home", "study", "system", "day", "dev", "files", "activity", "control"]);
     expect(await screen.findByTestId("screen-home")).toBeTruthy();
     expect(screen.getByTestId("nav-home").getAttribute("aria-current")).toBe("page");
     fireEvent.click(screen.getByTestId("nav-system"));
     expect(await screen.findByTestId("screen-system")).toBeTruthy();
-    fireEvent.keyDown(window, { key: "3" });
+    fireEvent.keyDown(window, { key: "4" });
     expect(await screen.findByTestId("screen-day")).toBeTruthy();
-    fireEvent.keyDown(window, { key: "7" });
+    fireEvent.keyDown(window, { key: "8" });
     expect(await screen.findByTestId("screen-control")).toBeTruthy();
     fireEvent.click(screen.getByTestId("nav-dev"));
     expect(await screen.findByTestId("screen-dev")).toBeTruthy();
@@ -238,6 +248,27 @@ describe("the other screens", () => {
     expect(await screen.findByTestId(testId)).toBeTruthy();
     return ctl;
   };
+
+  it("Study: today's schedule, the current slot, tick-offs and the Start button", async () => {
+    const { post } = await open("study", "screen-study");
+    expect(await screen.findByText("Theory: Client-server, IP, DNS")).toBeTruthy();
+    expect(screen.getByTestId("study-focus").textContent).toContain("Array basics");
+    expect(within(screen.getByTestId("study-tasks")).getByText("Now")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("tick-1"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/task", { date: "2026-12-01", index: 1, done: true }));
+    fireEvent.click(screen.getByTestId("study-start"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/start"));
+    expect(screen.getByTestId("study-week").textContent).toContain("off");
+  });
+
+  it("Study: says so when there is no plan file", async () => {
+    const plan = PANELS.study;
+    PANELS.study = { loaded: false, file: "D:\VEDA\study_plan.json" };
+    try {
+      await open("study", "screen-study");
+      expect(await screen.findByText(/No study plan found/)).toBeTruthy();
+    } finally { PANELS.study = plan; }
+  });
 
   it("My day: reminders, to-do, notes, money, preparation and the focus timer", async () => {
     await open("day", "screen-day");

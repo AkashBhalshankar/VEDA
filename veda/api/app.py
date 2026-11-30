@@ -37,6 +37,12 @@ class ChatIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
 
+class StudyTaskIn(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    index: int = Field(ge=0, le=50)
+    done: bool = True
+
+
 class ApproveIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
     second_confirm: bool = False
@@ -176,6 +182,20 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
     @app.get("/pending")
     def pending() -> list[dict]:
         return panels._pending()
+
+    @app.post("/study/task")
+    def study_task(body: StudyTaskIn) -> dict:
+        task = assistant.registry.study_plan.set_done(body.date, body.index, body.done)
+        if task is None:
+            raise HTTPException(404, "no such study task")
+        return {"ok": True, "done": task.get("done", False)}
+
+    @app.post("/study/start")
+    def study_start() -> dict:
+        with lock:
+            text, _data = assistant.registry.study.start()
+        hub.publish({"type": "navigate", "screen": "study"})
+        return {"ok": True, "text": text}
 
     @app.get("/panel/{name}")
     def panel(name: str) -> dict:

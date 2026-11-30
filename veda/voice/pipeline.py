@@ -19,6 +19,7 @@ from veda import persona
 from veda.agent.assistant import Assistant, Session
 from veda.agent.router import route
 from veda.voice.audio import SAMPLE_RATE, Player, Recorder
+from veda.voice.correct import Corrector
 from veda.voice.denoise import denoise
 from veda.voice.stt import SpeechToText
 from veda.voice.translate import Translator, detect_script
@@ -93,6 +94,7 @@ class VoicePipeline:
         self.vad = vad or (lambda a: speech_only(a, threshold=threshold))
         self.denoiser, self.clock = denoiser, clock
         self.last_stats: dict = {}
+        self.corrector = Corrector(cfg)
 
     def prepare(self, audio: np.ndarray) -> tuple[np.ndarray, dict]:
         """Level-normalize, find speech on the original signal, then (optionally) use a denoised version for STT.
@@ -154,6 +156,12 @@ class VoicePipeline:
             return VoiceTurn(heard or english, lang, english, "Okay.", "")
         t0 = self.clock()
         speak = self.opts.get("speak", True)
+        heard_text = english
+        meant = self.corrector.explicit(english)  # "no, I said record my video": learn it and act on it
+        if meant:
+            english, how = meant, "explicit"
+        else:
+            english, how = self.corrector.fix(english)  # near-miss words fixed before acting
         quick = route(english) is not None  # a rule answers it instantly
         chat = bool(speak and lang == "en" and not quick and self.opts.get("stream_speech", True)
                     and getattr(self.assistant.llm, "is_chat", lambda _t: False)(english))
@@ -173,6 +181,7 @@ class VoicePipeline:
             self.speaker.speak(thinking if lang == "en" else self.translator.translate(thinking, "en", lang), lang)
         reply = self.assistant.handle(english, session, on_sentence=on_sentence if chat else None)
         t1 = self.clock()
+        self.corrector.observe(meant or heard_text, english, how, reply.intent)
         if said:  # already spoken while it was being written
             spoken, first_audio = " ".join(said), first["t"]
         else:
@@ -181,6 +190,8 @@ class VoicePipeline:
             is_tool_answer = reply.intent and reply.intent not in NON_TOOL
             if lang == "en" and is_tool_answer and summary:  # "Certainly, sir." before a tool answer
                 summary = (persona.ack(self.cfg, len(session.history)) + " " + summary).strip()
+            if how == "explicit" and lang == "en":
+                summary = ("Sorry about that, I'll remember. " + summary).strip()
             spoken = summary if lang == "en" else self.translator.translate(summary, "en", lang)
             first_audio = None
             if speak and spoken:

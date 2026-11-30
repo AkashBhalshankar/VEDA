@@ -4,6 +4,7 @@ import { useLive } from "./useLive.js";
 import { Equalizer } from "./components/kit.jsx";
 import { Approvals, CommandBar, Reply } from "./components/Overlays.jsx";
 import Home from "./screens/Home.jsx";
+import Study from "./screens/Study.jsx";
 import System from "./screens/System.jsx";
 import Day from "./screens/Day.jsx";
 import Dev from "./screens/Dev.jsx";
@@ -12,7 +13,7 @@ import Activity from "./screens/Activity.jsx";
 import Control, { ACCENTS } from "./screens/Control.jsx";
 
 export const SCREENS = [
-  ["home", "Home"], ["system", "System"], ["day", "My day"], ["dev", "Dev"], ["files", "Files"],
+  ["home", "Home"], ["study", "Study"], ["system", "System"], ["day", "My day"], ["dev", "Dev"], ["files", "Files"],
   ["activity", "Activity"], ["control", "Control"],
 ];
 
@@ -87,7 +88,7 @@ export default function Hud({ connect, post = postJson, load, loadPending }) {
       const inField = /input|textarea/i.test(e.target?.tagName || "");
       if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "/" && !inField)) { e.preventDefault(); setTyping(true); return; }
       if (e.key === "Escape") { setTyping(false); cmd.setTurn(null); return; }
-      if (!inField && !e.ctrlKey && !e.altKey && /^[1-7]$/.test(e.key)) setScreen(SCREENS[Number(e.key) - 1][0]);
+      if (!inField && !e.ctrlKey && !e.altKey && /^[1-8]$/.test(e.key)) setScreen(SCREENS[Number(e.key) - 1][0]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -96,9 +97,10 @@ export default function Hud({ connect, post = postJson, load, loadPending }) {
   const toggleMute = () => post("/voice/mute", { muted: !muted }).catch(() => {});
   const state = muted ? "muted" : voice;
   const bump = cmd.bump + live.proposalPulse;
-  const props = { live, load, bump, send: cmd.send, busy: cmd.busy };
+  const props = { live, load, bump, send: cmd.send, busy: cmd.busy, post };
   const view = {
     home: <Home {...props} onAlert={cmd.alertAction} />,
+    study: <Study {...props} />,
     system: <System {...props} />,
     day: <Day {...props} />,
     dev: <Dev {...props} />,
@@ -161,7 +163,7 @@ export default function Hud({ connect, post = postJson, load, loadPending }) {
 
       <footer className="flex items-center justify-between border-t border-[rgb(var(--glow)/.2)] px-4 py-1.5 text-[11px] uppercase tracking-[0.2em] text-dim sm:px-6">
         <span>{connected ? "Online" : "Offline"}</span>
-        <span className="hidden sm:inline">1-7 screens - / type - Ctrl+Alt+M mute</span>
+        <span className="hidden sm:inline">1-8 screens - / type - Ctrl+Alt+M mute</span>
         <span className="flex items-center gap-2" aria-label="accent colour">
           {ACCENTS.map(([k, n]) => (
             <button key={k} onClick={() => setAccent(k)} title={n} aria-label={n} aria-pressed={accent === k}
