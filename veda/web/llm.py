@@ -9,7 +9,7 @@ import urllib.request
 
 def chat(cfg: dict, system: str, user: str, num_predict: int = 250, post=None) -> str | None:
     host = cfg["ollama"]["host"].rstrip("/")
-    body = {"model": cfg["ollama"]["brain_model"], "stream": False,
+    body = {"model": cfg["ollama"]["brain_model"], "stream": False, "keep_alive": cfg["ollama"].get("keep_alive", "30m"),  # noqa: E501
             "options": {"num_predict": num_predict, "temperature": 0.2, "num_ctx": 4096},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     try:

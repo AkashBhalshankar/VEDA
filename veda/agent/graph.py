@@ -10,7 +10,7 @@ import logging
 from typing import Any
 
 from veda.agent.registry import Registry
-from veda.persona import system_prompt
+from veda.persona import system_prompt, temperature
 
 log = logging.getLogger("veda.agent")
 
@@ -39,7 +39,8 @@ def build_graph(cfg: dict, registry: Registry, model: Any = None):
         from langchain_ollama import ChatOllama
 
         oc = cfg["ollama"]
-        model = ChatOllama(model=oc["brain_model"], base_url=oc["host"], temperature=0, num_predict=256,
+        model = ChatOllama(model=oc["brain_model"], base_url=oc["host"], temperature=temperature(cfg), num_predict=256,
+                           keep_alive=oc.get("keep_alive", "30m"),
                            client_kwargs={"timeout": float(oc.get("timeout_sec", 180))})
     tools = _as_langchain_tools(registry)
     bound = model.bind_tools(tools)

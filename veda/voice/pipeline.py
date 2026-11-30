@@ -27,7 +27,8 @@ from veda.voice.vad import speech_only
 
 log = logging.getLogger("veda.voice")
 
-NON_TOOL = {"smalltalk", "confirm", "confirm_again", "cancel", "undo", "help", "llm", "llm_error"}
+NON_TOOL = {"smalltalk", "confirm", "confirm_again", "cancel", "undo", "help", "llm", "llm_error",
+            "fun_joke", "fun_wisdom", "fun_motivate", "persona_switch"}  # they already speak in character
 STOP_PHRASES = {"stop", "stop talking", "stop it", "be quiet", "quiet", "shut up", "enough", "silence"}
 MIN_SPEECH_SEC = 0.3
 TAP_SEC = 0.5  # hotkey released faster than this = tap-to-talk instead of hold-to-talk

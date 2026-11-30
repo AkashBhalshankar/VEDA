@@ -122,7 +122,9 @@ def run_voice(cfg: dict, file: str | None, no_speak: bool, pipeline=None, loop_d
 def make_assistant(cfg: dict):
     """Build the assistant (imported lazily so `doctor` stays fast)."""
     from veda.agent.assistant import Assistant
+    from veda.persona import apply_saved
 
+    apply_saved(cfg)  # a style chosen by voice ("talk like a friend") survives restarts
     return Assistant(cfg)
 
 

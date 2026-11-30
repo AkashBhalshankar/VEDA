@@ -1,5 +1,16 @@
 # Changelog
 
+## VEDA as a friend (2026-11-30)
+- New **buddy** style (say "talk to me like a friend"; "be formal" or "Jarvis mode" switches back; the choice is
+  remembered): casual, quick-witted and quietly wise. It uses your name instead of "sir", answers open conversation
+  with a warmer, more varied model setting, listens first and gives one practical piece of advice, and switches off
+  the jokes if you sound really down (and points to someone you trust or a helpline).
+- "Tell me a joke" / "cheer me up" (29 jokes, tech, student and general), "give me some wisdom" (24 sayings, quotes
+  named only when the source is certain), "motivate me" (10 pep talks). Instant and offline; nothing repeats until
+  the list is used up.
+- The brain model now stays loaded for 30 minutes (`ollama.keep_alive`): the first question after a quiet spell no
+  longer waits minutes for a reload.
+
 ## Phase 8 - Automation and polish (2026-11-30)
 - Scheduled routines (run inside VEDA, missed ones catch up when it starts within a grace window): **morning
   briefing** (08:00: health score, alerts, new downloads, reminders, to-dos, study progress; optional top news),

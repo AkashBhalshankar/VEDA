@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, create_model
 
 from veda.auto.actions import AutoActions
 from veda.dev.actions import DevActions
+from veda.fun import Fun
 from veda.productivity.actions import Productivity
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
@@ -74,6 +75,7 @@ class Registry:
         self.dev.on_model_change = lambda: self.on_model_change and self.on_model_change()
         self.web = WebActions(cfg)
         self.auto = AutoActions(cfg, safety, self.prod)
+        self.fun = Fun(cfg, on_persona_change=lambda: self.on_model_change and self.on_model_change())
         self.auto.routines.junk_fn = lambda: files.find_junk(cfg, env=junk_env, max_files=self.max_files)
         self.auto.routines.commits_fn = lambda: self.dev.standup("week")[0]
         self.on_model_change = None  # the assistant resets its language model here after a model switch
@@ -468,6 +470,11 @@ class Registry:
              "propose"),
             ("mode_off", "Leave the current mode.", a.mode_off, {}, "read"),
             ("plugins_list", "List installed plugins.", a.plugins_list, {}, "read"),
+            ("fun_joke", "Tell a joke.", lambda: (self.fun.joke(), None), {}, "read"),
+            ("fun_wisdom", "Share a word of wisdom.", lambda: (self.fun.wisdom(), None), {}, "read"),
+            ("fun_motivate", "Give a pep talk.", lambda: (self.fun.motivate(), None), {}, "read"),
+            ("persona_switch", "Change how VEDA talks: like a friend, or formal like Jarvis.",
+             lambda text: (self.fun.switch_style(text), None), {"text": txt}, "read"),
         ]
         return [Tool(name, desc, self._wrap(fn), kind=kind, llm=False, params={k: v for k, v in params.items()})
                 for name, desc, fn, params, kind in specs]

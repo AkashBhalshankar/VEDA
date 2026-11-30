@@ -26,6 +26,18 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"\bhow (are|r) (you|u)\b|\bhow'?re you\b|^\W*what'?s up\W*(veda)?\W*$|\bhow'?s it going\b"
         r"|\bhow is it going\b", _I)),
     ("smalltalk:who", re.compile(r"\bwho are you\b|\bwhat('?s| is) your name\b", _I)),
+    # the friend side: how VEDA talks, jokes, wisdom, pep talks (before "talk to me" is taken as keep-listening)
+    ("persona_switch", re.compile(
+        r"\b(talk|speak|chat|behave|act|switch|go back|go)\b[^.?!]{0,25}\b(like|as|more|to|into|back to)\b[^.?!]{0,12}"
+        r"\b(friend|buddy|mate|pal|jarvis|butler|formal|casual|funny)\b|\b(friend|buddy|jarvis|formal|funny)\s+mode\b|"
+        r"\bbe (my )?(friend|buddy|funny|formal|jarvis)\b", _I)),
+    ("fun_joke", re.compile(
+        r"\b(jokes?|pun|funny story|make me laugh|crack me up|cheer me up|something funny|make me smile)\b", _I)),
+    ("fun_wisdom", re.compile(
+        r"\b(words? of wisdom|some wisdom|wise (words?|thought|saying)|proverb|inspirational quote|a quote|"
+        r"life lesson|something (wise|deep|profound)|thought for the day)\b", _I)),
+    ("fun_motivate", re.compile(
+        r"\b(motivate me|motivation|pump me up|inspire me|pep talk|encourage me|i need a push)\b", _I)),
     ("smalltalk:keep_listening", re.compile(
         r"\b(keep listening|stay awake|stay with me|let'?s (talk|chat)|talk to me|keep talking|listen to me|"
         r"conversation mode)\b", _I)),
@@ -304,7 +316,7 @@ def route(text: str) -> Intent | None:
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
-                    "macro_delete"):
+                    "macro_delete", "persona_switch"):
             args["text"] = text
         if name == "web_search":
             args["query"] = text
