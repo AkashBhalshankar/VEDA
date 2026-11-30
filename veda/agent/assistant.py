@@ -36,6 +36,7 @@ class Reply:
     proposal: dict | None = None
     data: Any = None
     needs_second_confirm: bool = False
+    streamed: list = field(default_factory=list)  # sentences already delivered while the reply was being written
 
 
 @dataclass
@@ -62,9 +63,10 @@ class Assistant:
         elif hasattr(self.llm, "_graph"):
             self.llm._graph = None
 
-    def handle(self, text: str, session: Session) -> Reply:
-        """Answer one message."""
-        reply = self._handle(text, session)
+    def handle(self, text: str, session: Session, on_sentence=None) -> Reply:
+        """Answer one message. With `on_sentence`, a conversational reply is delivered sentence by sentence while it
+        is written (`reply.streamed` lists them), so it can be spoken at once."""
+        reply = self._handle(text, session, on_sentence)
         session.history = (session.history + [(text, reply.text)])[-20:]
         log.info("chat intent=%s pending=%s", reply.intent, session.pending)
         return reply
@@ -72,7 +74,7 @@ class Assistant:
     META = ("confirm", "confirm_again", "cancel", "undo", "smalltalk", "macro_record", "macro_stop", "macro_run",
             "macro_list", "macro_delete")
 
-    def _handle(self, text: str, session: Session) -> Reply:
+    def _handle(self, text: str, session: Session, on_sentence=None) -> Reply:
         intent = route(text)
         name = intent.name if intent else None
         tool = self.registry.tools.get(name) if name else None
@@ -106,7 +108,7 @@ class Assistant:
         plug = self.registry.plugin_intent(text)
         if plug is not None:
             return self._tool_reply(plug[0], self.registry.call(plug[0], plug[1]), session)
-        return self._llm(text, session)
+        return self._llm(text, session, on_sentence)
 
     def _macro(self, name: str, text: str, session: Session) -> Reply:
         macros = self.registry.auto.macros
@@ -159,10 +161,15 @@ class Assistant:
             session.pending = prop.id
         return Reply(result.text, name, prop.to_dict() if prop else None, result.data)
 
-    def _llm(self, text: str, session: Session) -> Reply:
+    def _llm(self, text: str, session: Session, on_sentence=None) -> Reply:
         self.registry.last_proposal = None
+        spoken: list[str] = []
+        sink = on_sentence
         try:
-            answer = self.llm.run(text, session.history)
+            if sink is not None and hasattr(self.llm, "is_chat") and self.llm.is_chat(text):
+                answer = self.llm.run(text, session.history, on_sentence=lambda s: (spoken.append(s), sink(s)))
+            else:
+                answer = self.llm.run(text, session.history)
         except Exception as exc:  # Ollama down, timeout, bad tool call
             log.warning("LLM fallback failed: %s", exc)
             return Reply("I couldn't reach the language model (is Ollama running?). " + HELP, "llm_error")
@@ -172,4 +179,4 @@ class Assistant:
                 self.safety.reject(session.pending)
             session.pending = prop.id
             answer = prop.summary()  # always show the exact dry run, not the model's paraphrase
-        return Reply(answer, "llm", prop.to_dict() if prop else None)
+        return Reply(answer, "llm", prop.to_dict() if prop else None, streamed=spoken)

@@ -154,20 +154,37 @@ class VoicePipeline:
             return VoiceTurn(heard or english, lang, english, "Okay.", "")
         t0 = self.clock()
         speak = self.opts.get("speak", True)
-        if speak and route(english) is None:  # goes to the slow local LLM: say so instead of going silent
+        quick = route(english) is not None  # a rule answers it instantly
+        chat = bool(speak and lang == "en" and not quick and self.opts.get("stream_speech", True)
+                    and getattr(self.assistant.llm, "is_chat", lambda _t: False)(english))
+        said: list[str] = []
+        first: dict[str, float] = {}
+        room = int(self.opts.get("max_spoken_chars", 300)) * 2
+
+        def on_sentence(sentence: str) -> None:
+            """Speak each finished sentence while the model writes the next one (the player queues them)."""
+            if sum(len(x) for x in said) < room:
+                self.speaker.speak(sentence, "en")
+                said.append(sentence)
+                first.setdefault("t", self.clock())
+
+        if speak and not quick and not chat:  # slow path (tools / code): say so instead of going silent
             thinking = persona.line(self.cfg, "thinking")
             self.speaker.speak(thinking if lang == "en" else self.translator.translate(thinking, "en", lang), lang)
-        reply = self.assistant.handle(english, session)
+        reply = self.assistant.handle(english, session, on_sentence=on_sentence if chat else None)
         t1 = self.clock()
-        summary = spoken_summary(reply.text, int(self.opts.get("max_spoken_chars", 300)))
-        is_tool_answer = reply.intent and reply.intent not in NON_TOOL
-        if lang == "en" and is_tool_answer and summary:  # "Certainly, sir." before a tool answer
-            summary = (persona.ack(self.cfg, len(session.history)) + " " + summary).strip()
-        spoken = summary if lang == "en" else self.translator.translate(summary, "en", lang)
-        first_audio = None
-        if speak and spoken:
-            self.speaker.speak(spoken, lang)  # one clip: smooth speech without gaps between pieces
-            first_audio = self.clock()
+        if said:  # already spoken while it was being written
+            spoken, first_audio = " ".join(said), first["t"]
+        else:
+            summary = spoken_summary(reply.text, int(self.opts.get("max_spoken_chars", 300)))
+            is_tool_answer = reply.intent and reply.intent not in NON_TOOL
+            if lang == "en" and is_tool_answer and summary:  # "Certainly, sir." before a tool answer
+                summary = (persona.ack(self.cfg, len(session.history)) + " " + summary).strip()
+            spoken = summary if lang == "en" else self.translator.translate(summary, "en", lang)
+            first_audio = None
+            if speak and spoken:
+                self.speaker.speak(spoken, lang)  # one clip: smooth speech without gaps between pieces
+                first_audio = self.clock()
         timings = {"assistant": t1 - t0, "speech_out": self.clock() - t1}
         if first_audio is not None:
             timings["to_first_audio"] = first_audio - t0

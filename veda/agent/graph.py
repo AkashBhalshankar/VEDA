@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from typing import Any
 
 from veda.agent.registry import Registry
+from veda.agent.stream import SentenceSplitter, whole_sentences
 from veda.persona import chat_prompt, system_prompt, temperature
 
 log = logging.getLogger("veda.agent")
@@ -145,13 +147,42 @@ class LlmAgent:
         return self._text(model.invoke([SystemMessage(system), HumanMessage(user)]).content)
 
     @staticmethod
+    def _raw(content: Any) -> str:
+        if isinstance(content, list):
+            return "".join(str(c.get("text", "")) if isinstance(c, dict) else str(c) for c in content)
+        return str(content or "")
+
+    @staticmethod
     def _text(content: Any) -> str:
         if isinstance(content, list):  # some models return content blocks
             content = " ".join(str(c.get("text", c)) if isinstance(c, dict) else str(c) for c in content)
         return str(content).strip()
 
-    def run(self, text: str, history: list[tuple[str, str]] | None = None) -> str:
-        """Answer `text`; `history` (recent user/assistant pairs) lets follow-ups like "and the D drive?" work."""
+    def is_chat(self, text: str) -> bool:
+        """True when `text` is plain conversation (no tools): the reply can stream sentence by sentence."""
+        return not select_tools(text, self.registry)
+
+    def _stream_chat(self, messages: list, on_sentence: Callable[[str], None]) -> str:
+        """Ask the chat model and hand over each finished sentence while the rest is still being written."""
+        from langchain_core.messages import SystemMessage
+
+        splitter, spoken = SentenceSplitter(), []
+        for chunk in self._chat_model().stream([SystemMessage(chat_prompt(self.cfg)), *messages]):
+            for sentence in splitter.feed(self._raw(chunk.content)):  # keep the spaces between streamed words
+                spoken.append(sentence)
+                on_sentence(sentence)
+        tail = splitter.flush()
+        if tail:
+            spoken.append(tail)
+            on_sentence(tail)
+        return " ".join(spoken)
+
+    def run(self, text: str, history: list[tuple[str, str]] | None = None,
+            on_sentence: Callable[[str], None] | None = None) -> str:
+        """Answer `text`; `history` (recent user/assistant pairs) lets follow-ups like "and the D drive?" work.
+
+        With `on_sentence`, a plain conversation reply is delivered sentence by sentence as it is written.
+        """
         from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
         messages = []
@@ -160,8 +191,10 @@ class LlmAgent:
         messages.append(HumanMessage(text))
         names = select_tools(text, self.registry)
         if not names:  # conversation: no tool descriptions in the prompt, a small model, a short reply
+            if on_sentence is not None:
+                return self._stream_chat(messages, on_sentence) or "Hmm, I lost my words for a second. Say that again?"
             out = self._chat_model().invoke([SystemMessage(chat_prompt(self.cfg)), *messages])
-            return self._text(out.content) or "Hmm, I lost my words for a second. Say that again?"
+            return whole_sentences(self._text(out.content)) or "Hmm, I lost my words for a second. Say that again?"
         log.info("llm tools offered: %s", ", ".join(names))
         if self.cfg.get("agent", {}).get("code_mode"):
             try:

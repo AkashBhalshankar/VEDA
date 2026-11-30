@@ -1,5 +1,14 @@
 # Changelog
 
+## Streaming speech (2026-11-30)
+- In conversation VEDA now speaks each finished sentence while the model is still writing the next one, instead of
+  waiting for the whole reply. Measured with your models: first spoken reply after 1.8-3.5 s instead of 3-10 s.
+  The "Hmm, give me a second" filler is only used on the slow path (tools / Code Mode), where nothing can stream yet.
+- Never mid-sentence: only whole sentences are spoken; if the model runs out of room, the dangling half sentence is
+  dropped (also from the written reply). Abbreviations ("Dr.") and numbers ("3.5 GB") do not split sentences.
+- Only for English replies; Telugu and Hindi are translated as one piece. Reading stops after about twice
+  `voice.max_spoken_chars`. Turn off with `voice.stream_speech: false`.
+
 ## Code Mode (2026-11-30)
 - Optional (`agent.code_mode: true` in veda.yaml, default off): for multi-step PC requests the language model writes a
   few lines of Python against a compact typed API of VEDA's tools instead of calling tools one at a time. Several
