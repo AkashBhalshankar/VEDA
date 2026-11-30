@@ -229,12 +229,38 @@ def _read_yaml(file: Path) -> dict[str, Any]:
     return loaded
 
 
+def load_dotenv(folder: Path) -> list[str]:
+    """Read KEY=value lines from `folder/.env` into the environment (a real environment variable wins).
+
+    This is where secrets (Telegram token, search API key) can live: `.env` is git-ignored. Returns the keys set.
+    """
+    file = Path(folder) / ".env"
+    keys: list[str] = []
+    try:
+        lines = file.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return keys
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip().removeprefix("export ").strip(), value.strip().strip("\"'")
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            keys.append(key)
+    return keys
+
+
 def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     """Load the config and return a dict with resolved `Path` objects under `paths`.
 
     An explicitly named file (argument or $VEDA_CONFIG) must exist; the default ./veda.yaml is optional.
     Extra keys added: `config_file` (Path or None) and `config_found` (bool).
     """
+    load_dotenv(Path.cwd())
+    if path and Path(path).parent.is_dir():
+        load_dotenv(Path(path).resolve().parent)
     explicit = bool(path) or bool(os.environ.get(CONFIG_ENV, "").strip())
     file = find_config_file(path)
     found = file.is_file()

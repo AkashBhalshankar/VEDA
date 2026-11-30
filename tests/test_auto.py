@@ -594,3 +594,20 @@ def test_registry_has_the_tools_and_hides_them_from_the_llm(cfg, safety):
         assert name in reg.tools and reg.tools[name].llm is False
     assert reg.call("routines_status").text.startswith("Routines:")
     assert reg.call("routine_briefing").text.endswith(".")
+
+
+def test_dotenv_keeps_secrets_out_of_veda_yaml(tmp_path, monkeypatch):
+    from veda.config import load_config, load_dotenv
+
+    (tmp_path / ".env").write_text('# secrets\nVEDA_TELEGRAM_TOKEN="12:abc"\nexport BRAVE_API_KEY = key1\nEMPTY=\n'
+                                   'bad line\nALREADY=file\n', encoding="utf-8")
+    for k in ("VEDA_TELEGRAM_TOKEN", "BRAVE_API_KEY", "EMPTY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("ALREADY", "real")  # a real environment variable wins
+    assert sorted(load_dotenv(tmp_path)) == ["BRAVE_API_KEY", "VEDA_TELEGRAM_TOKEN"]
+    import os
+    assert os.environ["VEDA_TELEGRAM_TOKEN"] == "12:abc" and os.environ["BRAVE_API_KEY"] == "key1"
+    assert os.environ["ALREADY"] == "real" and "EMPTY" not in os.environ
+    assert load_dotenv(tmp_path / "nowhere") == []
+    cfg = load_config(None)  # cwd is tmp_path here
+    assert TelegramBot(cfg, lambda t: t, FakeHttp()).token == "12:abc"
