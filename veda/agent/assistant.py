@@ -57,7 +57,9 @@ class Assistant:
 
     def _reset_llm(self) -> None:
         """After a model switch the language-model graph is rebuilt on the next question."""
-        if hasattr(self.llm, "_graph"):
+        if hasattr(self.llm, "reset"):
+            self.llm.reset()
+        elif hasattr(self.llm, "_graph"):
             self.llm._graph = None
 
     def handle(self, text: str, session: Session) -> Reply:

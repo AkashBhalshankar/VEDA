@@ -1,5 +1,14 @@
 # Changelog
 
+## Faster answers (2026-11-30)
+- Cause found: every question to the language model carried 51 tool descriptions (3,500 tokens); on this CPU that
+  took 70-140 s to read before the model saw your words. Now only the few tools that match what you said are sent
+  (none for plain conversation), so the prompt is about 10x smaller.
+- Plain conversation (jokes follow-ups, advice, small talk) uses a small fast model (`ollama.chat_model:
+  qwen2.5:3b`) with a 120-token reply cap; tools and research still use the 7B brain model. Measured: 4-7 s per
+  chat reply instead of 10-150 s. Both models are pre-loaded when VEDA starts and stay loaded for 30 minutes.
+- "Is my laptop slow / sluggish / lagging" now runs the real process check instantly instead of asking the model.
+
 ## VEDA as a friend (2026-11-30)
 - New **buddy** style (say "talk to me like a friend"; "be formal" or "Jarvis mode" switches back; the choice is
   remembered): casual, quick-witted and quietly wise. It uses your name instead of "sir", answers open conversation

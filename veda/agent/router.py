@@ -242,6 +242,8 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("kill_process", re.compile(
         r"\b(kill|terminate|force[- ]close|end (process|task))\s+(process\s+)?(?P<target>[\w.\- ]+?)\s*[.!?]*$", _I)),
     ("top_processes", re.compile(
+        r"\b(slow|sluggish|laggy|lagging|freezing|hanging|crawling)\b.*\b(pc|laptop|computer|system|machine)\b|"
+        r"\b(pc|laptop|computer|system|machine)\b.*\b(slow|sluggish|laggy|lagging|freezing|hanging|crawling)\b|"
         r"\bprocess(es)?\b|\btask manager\b|\bwhat'?s?\b.*\b(using|eating|hogging)\b.*\b(memory|ram|cpu)\b"
         r"|\b(top|heavy|heaviest) (apps|programs)\b", _I)),
     ("index_status", re.compile(

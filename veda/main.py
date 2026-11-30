@@ -358,6 +358,11 @@ def run_serve(cfg: dict, voice: bool = False) -> int:
         service.start()
     app.state.scheduler.start()
     app.state.routines.start()
+    import threading
+
+    from veda.agent.graph import warm_models
+
+    threading.Thread(target=warm_models, args=(cfg,), name="veda-warmup", daemon=True).start()
     if app.state.telegram and app.state.telegram.start():
         safe_print("Telegram bot: listening.")
     if app.state.clipboard:

@@ -176,3 +176,75 @@ def test_cli_chat_once_and_repl(world, cfg, capsys):
 
 def test_kill_uses_fake_processes_only(safety):
     assert isinstance(safety.processes, FakeProcesses)
+
+
+# ---- speed: only the relevant tools, a fast chat path, warm models -------------------------------------
+
+
+def test_select_tools_offers_few_relevant_tools_or_none(cfg, world):
+    from veda.agent.graph import select_tools
+
+    reg = world["registry"]
+    assert select_tools("you're quite funny for a laptop", reg) == []  # plain conversation: no tools at all
+    assert select_tools("I bombed my exam today and feel like a failure", reg) == []  # feelings are not a task
+    assert select_tools("how is my preparation going", reg)[:1] == ["prep_status"]
+    junk = select_tools("is there anything I can tidy up?", reg)
+    assert junk[:2] == ["find_junk", "clean_junk"] and len(junk) <= 8
+    assert "set_reminder" in select_tools("could you ping me tomorrow, remind me about the bank", reg)
+    assert "top_processes" in select_tools("why is my laptop so slow", reg)
+    assert "search_files" in select_tools("where did I put that pdf", reg)
+    assert all(reg.tools[n].llm for n in select_tools("clean up disk space and kill the running app", reg))
+    assert len(select_tools("disk cpu battery file remind note todo study spend convert web focus", reg)) == 8
+    reg.tools["roll_dice"] = type(reg.tools["find_junk"])("roll_dice", "d", lambda: None)
+    assert "roll_dice" in select_tools("please roll the dice for me", reg)  # a plugin is found by its own name
+
+
+def test_conversation_skips_tools_and_uses_the_chat_model(cfg, world):
+    seen = {}
+
+    class Chat(GenericFakeChatModel):
+        def bind_tools(self, tools, **kw):
+            seen["bound"] = [t.name for t in tools]
+            return self
+
+    model = Chat(messages=iter([AIMessage(content="Haha, thanks!"), AIMessage(content="You have no junk.")]))
+    agent = LlmAgent(cfg, world["registry"], model=model)
+    assert agent.run("you're quite funny for a laptop") == "Haha, thanks!" and "bound" not in seen  # no tools sent
+    agent.run("is there anything I can tidy up?")
+    assert {"find_junk", "clean_junk"} <= set(seen["bound"]) and len(seen["bound"]) <= 8  # only the relevant ones
+    out = LlmAgent(cfg, world["registry"], model=Chat(messages=iter([AIMessage(content="")])))
+    assert "lost my words" in out.run("hmm")
+    agent._chat = object()
+    agent.reset()
+    assert agent._chat is None and agent._graph is None
+
+
+def test_real_chat_model_is_the_small_one_with_a_short_cap(cfg, world):
+    agent = LlmAgent(cfg, world["registry"])
+    chat = agent._chat_model()
+    assert chat.model == "qwen2.5:3b" and chat.num_predict == 120 and chat.keep_alive == "30m"
+    assert agent._chat_model() is chat  # built once
+
+
+def test_chat_prompt_has_no_tool_talk_and_is_short(cfg):
+    from veda.persona import chat_prompt
+
+    cfg["persona"] = "buddy"
+    p = chat_prompt(cfg)
+    assert "two short" in p and "system health" in p and "Use the tools" not in p and len(p) < 1700
+
+
+def test_warm_models_loads_chat_and_brain_once_each_and_survives_ollama_down(cfg):
+    from veda.agent.graph import warm_models
+
+    calls = []
+    assert warm_models(cfg, post=lambda url, body: calls.append((url, body["model"], body["keep_alive"]))) == \
+        ["qwen2.5:3b", "qwen2.5:7b"]
+    assert calls[0] == ("http://localhost:11434/api/generate", "qwen2.5:3b", "30m")
+    cfg["ollama"]["chat_model"] = cfg["ollama"]["brain_model"]
+    assert warm_models(cfg, post=lambda u, b: None) == ["qwen2.5:7b"]  # same model: loaded once
+
+    def down(url, body):
+        raise OSError("ollama is not running")
+
+    assert warm_models(cfg, post=down) == []

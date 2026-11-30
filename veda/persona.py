@@ -150,6 +150,15 @@ def system_prompt(cfg: dict) -> str:
     return persona(cfg)["prompt"].format(name=name, addr=address(cfg)) + TOOL_RULES
 
 
+def chat_prompt(cfg: dict) -> str:
+    """The system prompt for plain conversation (no tools are offered, so the prompt stays tiny and fast)."""
+    name = cfg.get("user_name") or "the user"
+    return (persona(cfg)["prompt"].format(name=name, addr=address(cfg)) +
+            "Reply in at most two short, complete sentences, because replies are spoken aloud. You cannot look at "
+            "this PC from here, so never state facts about its files, health or settings; if asked, tell the user the "
+            "short command to say, for example 'system health' or 'find my invoice'.")
+
+
 def is_bye(text: str) -> bool:
     """True if `text` is one of the goodbye replies (any persona, any name)."""
     text = (text or "").strip()
