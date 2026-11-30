@@ -255,7 +255,9 @@ def test_run_command_results(tmp_path):
     slow = run_command([sys.executable, "-c", "import time; time.sleep(5)"], tmp_path, 0.5)
     assert slow.timed_out and not slow.ok
     assert "not on the list" in run_command(["powershell", "-c", "x"], tmp_path).missing
-    assert "was not found" in run_command(["cargo"], tmp_path, 5).missing or run_command(["cargo"], tmp_path, 5).code
+    with pytest.MonkeyPatch.context() as mp:  # CI runners have cargo installed; a laptop may not
+        mp.setattr("shutil.which", lambda name: None)
+        assert "was not found" in run_command(["cargo"], tmp_path, 5).missing
 
 
 @pytest.mark.parametrize("output,code,expected", [
