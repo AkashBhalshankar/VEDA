@@ -50,7 +50,18 @@ class Speaker:
             if parts:
                 parts.append(gap)
             parts.append(chunk.audio_int16_array)
-        return np.concatenate(parts), rate
+        return self._pad(np.concatenate(parts), rate), rate
+
+    def _pad(self, audio: np.ndarray, rate: int) -> np.ndarray:
+        """Silent lead-in with a tiny fade-in, and a silent tail: Bluetooth earbuds wake up late and would clip the
+        first syllable or the last word of a short phrase."""
+        fade = min(int(rate * 0.008), len(audio))
+        if fade:
+            audio = audio.copy()
+            audio[:fade] = (audio[:fade] * np.linspace(0.0, 1.0, fade)).astype(np.int16)
+        lead = np.zeros(int(rate * float(self.tts.get("lead_in_sec", 0.12))), dtype=np.int16)
+        tail = np.zeros(int(rate * float(self.tts.get("tail_sec", 0.2))), dtype=np.int16)
+        return np.concatenate([lead, audio, tail])
 
     def _syn_config(self) -> Any:
         """Voice character: slower and steadier reads clearer and less robotic."""

@@ -54,8 +54,20 @@ class _Voice:
 
 def test_voice_is_slower_and_pauses_between_sentences(cfg):
     voice = _Voice()
-    cfg["voice"]["tts"] = {"length_scale": 1.2, "sentence_pause_sec": 0.5}
+    cfg["voice"]["tts"] = {"length_scale": 1.2, "sentence_pause_sec": 0.5, "lead_in_sec": 0, "tail_sec": 0}
     speaker = Speaker(cfg, player=None, loader=lambda p: voice)
     audio, rate = speaker.synthesize("One. Two. Three.", "en")
     assert rate == 1000 and audio.size == 3 * 4 + 2 * 500  # two 0.5 s pauses between three sentences
     assert voice.config.length_scale == 1.2
+
+
+def test_audio_gets_a_silent_lead_in_fade_and_tail(cfg):
+    class Loud:
+        def synthesize(self, text, syn_config=None):
+            from types import SimpleNamespace as NS
+            return iter([NS(audio_int16_array=np.full(2000, 20000, np.int16), sample_rate=10000)])
+
+    cfg["voice"]["tts"] = {"lead_in_sec": 0.1, "tail_sec": 0.3}
+    audio, rate = Speaker(cfg, player=None, loader=lambda p: Loud()).synthesize("Certainly, sir.", "en")
+    assert audio.size == 1000 + 2000 + 3000 and audio[:1000].max() == 0 and audio[-3000:].max() == 0
+    assert audio[1000] == 0 and 0 < audio[1040] < 20000 and audio[1200] == 20000  # 8 ms fade-in, then full level

@@ -364,9 +364,11 @@ def test_speaker_synthesizes_and_plays_with_language_fallback(cfg):
     sp = Speaker(cfg, Player(sd=sd), loader=lambda p: loaded.append(p.name) or FakeVoice())
     audio, rate = sp.synthesize("hello", "xx")  # unknown language -> English voice
     pause = int(22050 * 0.25)  # silence between sentences
-    assert audio.size == 8 + pause and rate == 22050 and loaded == ["en_GB-alan-medium.onnx"]
+    padding = int(22050 * 0.12) + int(22050 * 0.2)  # silent lead-in and tail (Bluetooth earbuds wake up late)
+    assert audio.size == 8 + pause + padding and rate == 22050 and loaded == ["en_GB-alan-medium.onnx"]
+    assert audio[: int(22050 * 0.12)].max() == 0 and audio[-int(22050 * 0.2):].max() == 0
     sp.speak("CPU 12%", "te")
-    assert sd.played == [(8 + int(22050 * 0.25), 22050)] and loaded[-1] == "te_IN-maya-medium.onnx"
+    assert sd.played == [(8 + int(22050 * 0.25) + padding, 22050)] and loaded[-1] == "te_IN-maya-medium.onnx"
     sp.speak("   ", "en")
     assert len(sd.played) == 1
 
