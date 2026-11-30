@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -97,6 +98,10 @@ class VoicePipeline:
         self.denoiser, self.clock = denoiser, clock
         self.last_stats: dict = {}
         self.corrector = Corrector(cfg)
+        self.interrupted = threading.Event()  # set when you talk over VEDA: stop speaking and stop writing
+        if hasattr(self.assistant, "llm") and self.assistant.llm is not None:
+            with contextlib.suppress(AttributeError):
+                self.assistant.llm.cancel = self.interrupted.is_set
         if hasattr(self.speaker, "cancel") and hasattr(self.player, "on_stop"):
             self.player.on_stop.append(self.speaker.cancel)  # interrupting also drops speech still being generated
         if hasattr(self.speaker, "switch"):
@@ -155,12 +160,22 @@ class VoicePipeline:
         log.info("voice turn %s: %s", heard.language, {k: round(v, 2) for k, v in turn.timings.items()})
         return turn
 
+    def interrupt(self) -> None:
+        """You started talking: cut the speech now, drop what is queued, and stop the model writing more."""
+        self.interrupted.set()
+        self.player.stop()
+
+    def spoken_recently(self) -> str:
+        fn = getattr(self.speaker, "recent_spoken", None)
+        return fn() if fn else ""
+
     def respond(self, english: str, lang: str, session: Session, heard: str | None = None) -> VoiceTurn:
         """Answer English text and speak the reply in `lang` (also used for typed fallback)."""
         if _normalize(english) in STOP_PHRASES:
             self.player.stop()
             return VoiceTurn(heard or english, lang, english, "Okay.", "")
         t0 = self.clock()
+        self.interrupted.clear()
         speak = self.opts.get("speak", True)
         heard_text = english
         meant = self.corrector.explicit(english)  # "no, I said record my video": learn it and act on it
@@ -177,6 +192,8 @@ class VoicePipeline:
 
         def on_sentence(sentence: str) -> None:
             """Speak each finished sentence while the model writes the next one (the player queues them)."""
+            if self.interrupted.is_set():
+                return  # you interrupted: do not speak what the model wrote after that
             if sum(len(x) for x in said) < room:
                 self.speaker.speak(sentence, "en")
                 said.append(sentence)
@@ -200,7 +217,7 @@ class VoicePipeline:
                 summary = ("Sorry about that, I'll remember. " + summary).strip()
             spoken = summary if lang == "en" else self.translator.translate(summary, "en", lang)
             first_audio = None
-            if speak and spoken:
+            if speak and spoken and not self.interrupted.is_set():
                 self.speaker.speak(spoken, lang)  # one clip: smooth speech without gaps between pieces
                 first_audio = self.clock()
         timings = {"assistant": t1 - t0, "speech_out": self.clock() - t1}

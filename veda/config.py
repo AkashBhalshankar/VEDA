@@ -170,6 +170,8 @@ DEFAULTS: dict[str, Any] = {
         "max_spoken_chars": 300,                # whole sentences up to this length are spoken
         "start_muted": False,                   # True = the mic stays off until you unmute
         "stream_speech": True,                  # speak each finished sentence while the model writes the next
+        "barge_in": True,                       # talk over VEDA: it stops and listens (it ignores its own echo)
+        "barge_min_words": 2,                   # a new sentence needs at least this many words to interrupt
         "hotkey_stops_speech": True,            # Ctrl+Space is the one thing that cuts VEDA off mid-sentence
         "tts": {"length_scale": 1.08, "noise_scale": 0.667, "noise_w": 0.8, "sentence_pause_sec": 0.25,
                 "lead_in_sec": 0.12, "tail_sec": 0.2,

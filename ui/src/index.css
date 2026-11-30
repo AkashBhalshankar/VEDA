@@ -101,7 +101,8 @@ body {
 .blink { animation: blink 1.1s steps(2) infinite; }
 
 /* The floating widget window is transparent: only the slim bar shows. */
-body.orb-mode { background: transparent !important; overflow: hidden; }
+body.orb-mode, body.orb-mode #root { background: transparent !important; overflow: hidden; }
+html:has(body.orb-mode) { background: transparent !important; }
 }
 
 @layer components {
@@ -110,9 +111,9 @@ body.orb-mode { background: transparent !important; overflow: hidden; }
 .robo[data-state="listening"] { --robo: #7fe9ff; }
 .robo[data-state="thinking"] { --robo: var(--warn); }
 .robo[data-state="muted"], .robo[data-state="offline"], .robo[data-state="off"] { --robo: var(--dim); }
-.robo > svg, .robo > .aurora { position: relative; overflow: visible; filter: drop-shadow(0 0 12px rgb(var(--glow) / .5)); }
+.robo > svg, .robo > .aurora { position: relative; overflow: visible; filter: drop-shadow(0 0 6px rgb(var(--glow) / .5)); }
 .robo[data-state="muted"] > svg, .robo[data-state="offline"] > svg, .robo[data-state="muted"] > .aurora { filter: none; opacity: .6; }
-.robo-ripple { position: absolute; inset: 4px; border-radius: 50%; border: 2px solid var(--robo); opacity: 0; pointer-events: none; }
+.robo-ripple { position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--robo); opacity: 0; pointer-events: none; }
 .robo-slash { position: absolute; left: 14%; right: 14%; top: 49%; height: 3px; background: var(--bad); transform: rotate(-38deg); border-radius: 2px; }
 .robo[data-state="listening"] .robo-ripple { animation: robo-ripple 1.8s ease-out infinite; }
 
@@ -155,7 +156,7 @@ body.orb-mode { background: transparent !important; overflow: hidden; }
 .robo[data-state="speaking"] .aurora span { animation-duration: .8s; }
 .robo[data-state="muted"] .aurora span { animation-play-state: paused; }
 
-@keyframes robo-ripple { 0% { transform: scale(.8); opacity: .7; } 100% { transform: scale(1.4); opacity: 0; } }
+@keyframes robo-ripple { 0% { transform: scale(.85); opacity: .7; } 100% { transform: scale(1.3); opacity: 0; } }
 @keyframes robot-blink { 0%, 93%, 100% { transform: scale(1, 1); } 96% { transform: scale(1, .08); } }
 @keyframes robot-glance { 0%, 38%, 100% { transform: translateX(0); } 44%, 56% { transform: translateX(-3px); } 62%, 78% { transform: translateX(3px); } 84% { transform: translateX(0); } }
 @keyframes robot-scan { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }

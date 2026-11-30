@@ -115,6 +115,7 @@ class LlmAgent:
         self.cfg, self.registry, self.model, self.max_steps = cfg, registry, model, max_steps
         self._graph = None  # kept for callers that reset the agent after a model or style change
         self._chat: Any = None
+        self.cancel: Callable[[], bool] | None = None  # set by the voice pipeline: True once you interrupt
 
     def reset(self) -> None:
         self._graph = self._chat = None
@@ -168,6 +169,8 @@ class LlmAgent:
 
         splitter, spoken = SentenceSplitter(), []
         for chunk in self._chat_model().stream([SystemMessage(chat_prompt(self.cfg)), *messages]):
+            if self.cancel is not None and self.cancel():  # you interrupted: stop writing
+                return " ".join(spoken)
             for sentence in splitter.feed(self._raw(chunk.content)):  # keep the spaces between streamed words
                 spoken.append(sentence)
                 on_sentence(sentence)

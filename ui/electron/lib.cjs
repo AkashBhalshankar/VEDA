@@ -15,7 +15,7 @@ function isAllowedUrl(url) {
 }
 
 /** The floating companion: a round robot orb that grows a response panel beside it while VEDA talks. */
-const ORB_SIZE = 88;
+const ORB_SIZE = 104; // the orb is 60 px; the rest is empty, transparent room so its glow is never cut off into a square
 const PANEL_WIDTH = 430;
 const PANEL_GAP = 6;
 const PANEL_MAX_HEIGHT = 640;

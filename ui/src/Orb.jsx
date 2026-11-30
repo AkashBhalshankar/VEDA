@@ -186,11 +186,11 @@ export default function Orb({ connect, post = postJson, load = getJson }) {
     </section>
   );
   const orb = (
-    <button className="grid shrink-0 cursor-grab place-items-center active:cursor-grabbing" style={{ width: 88, height: 88, touchAction: "none" }}
+    <button className="grid shrink-0 cursor-grab place-items-center active:cursor-grabbing" style={{ width: 104, height: 104, touchAction: "none" }}
       onMouseDown={down}
       title="VEDA - click to talk, drag to move" aria-label={`VEDA ${STATE_TEXT[state] || state}. Click to ${open ? "hide" : "open"}`}
       data-testid="orb" data-state={state}>
-      <RoboOrb state={state} look={look} size={62} />
+      <RoboOrb state={state} look={look} size={60} />
     </button>
   );
   return (

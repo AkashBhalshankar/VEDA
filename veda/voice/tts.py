@@ -96,6 +96,7 @@ class Speaker:
         self._kokoro_load = kokoro or kokoro_loader
         self._kokoro = Lazy("kokoro", lambda: self._kokoro_load(models_dir / KOKORO_FILES[0], models_dir / KOKORO_FILES[1]))  # noqa: E501
         self._gen, self._pending = 0, 0
+        self.said: list[tuple[float, str]] = []  # (time, text) of recent sentences, newest last
         self._queue: queue.Queue = queue.Queue()
         self._worker: threading.Thread | None = None
         self.current = None
@@ -216,6 +217,7 @@ class Speaker:
         it is generated on a background thread, one sentence ahead of what is playing."""
         if not text.strip():
             return
+        self.said = [*self.said[-11:], (time.monotonic(), speakable(text))]
         if self.engine == "kokoro" and lang == "en":
             self._enqueue(speakable(text), lang)
             return
@@ -253,6 +255,11 @@ class Speaker:
                 release = getattr(self.player, "release", None)
                 if release:
                     release()
+
+    def recent_spoken(self, window_sec: float = 45.0) -> str:
+        """What VEDA has said in the last moments: the microphone's echo of it must not count as you interrupting."""
+        cutoff = time.monotonic() - window_sec
+        return " ".join(t for at, t in self.said if at >= cutoff)
 
     def cancel(self) -> None:
         """Drop speech that has not been generated yet (used when you interrupt)."""

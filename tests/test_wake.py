@@ -1,6 +1,8 @@
 # covers: F2, F4, P1
 """Hands-free voice: wake phrase matching, segmenter, wake detector and the always-on conversation loop."""
 
+import time
+
 import numpy as np
 import pytest
 
@@ -211,9 +213,30 @@ def assistant(cfg, safety, tmp_path, monkeypatch):
 SPEECH = [0.001] * 8 + [0.05] * 20 + [0.001] * 16  # quiet, 1 s of speech, pause
 
 
-def run(cfg, assistant, levels, stt, player=None, keys=None, follow_up=8, muted_until=0.0, pressed=None, **loop):
+class TalkingSpeaker(Speaker):
+    """Speaking takes a while: the player stays busy for `reads` microphone reads after each spoken reply."""
+
+    def __init__(self, player, reads):
+        super().__init__()
+        self.player, self.reads = player, reads
+
+    def speak(self, text, lang):
+        super().speak(text, lang)
+        self.player.busy_reads = self.reads
+
+    def recent_spoken(self, window_sec=45.0):
+        from veda.voice.tts import speakable
+        return speakable(" ".join(t for t, _ in self.said))
+
+
+def run(cfg, assistant, levels, stt, player=None, keys=None, follow_up=8, muted_until=0.0, pressed=None, barge=False,
+        speaker=None, **loop):
     cfg["voice"]["wake"]["follow_up_sec"] = follow_up
-    speaker, player = Speaker(), player or Player()
+    cfg["voice"]["barge_in"] = barge
+    if barge:
+        loop["barge_segmenter"] = Segmenter(model=fake_silero)
+    player = player or Player()
+    speaker = speaker or Speaker()
     p = VoicePipeline(cfg, assistant, stt=stt, translator=Tr(), speaker=speaker, player=player,
                       vad=lambda a: a, denoiser=lambda a: a)
     mic, shown, states, turns, heard = Mic(levels), [], [], [], []
@@ -224,6 +247,8 @@ def run(cfg, assistant, levels, stt, player=None, keys=None, follow_up=8, muted_
 
     def read():
         t[0] += 0.05
+        if barge:
+            time.sleep(0.002)  # a real microphone delivers a block every 50 ms; the listener thread must not race ahead
         return mic.read()
 
     mic_wrap = type("M", (), {"read": staticmethod(read)})()
@@ -398,6 +423,7 @@ def test_saying_mute_yourself_mutes_after_the_reply_is_spoken(cfg, assistant):
         muted[0] = not muted[0]
 
     stt = Stt(["Hey Veda, mute yourself"], [])
+    cfg["voice"]["barge_in"] = False
     player = Player(busy_reads=6)  # the confirmation is still playing for a few reads
     cfg["voice"]["wake"]["follow_up_sec"] = 8
     speaker = Speaker()
@@ -414,3 +440,62 @@ def test_saying_mute_yourself_mutes_after_the_reply_is_spoken(cfg, assistant):
                   segmenter=Segmenter(model=fake_silero), is_muted=lambda: muted[0], toggle_mute=toggle)
     assert toggles == [1] and states[-1] == "muted"
     assert "muting" in speaker.said[-1][0].lower()  # the confirmation was spoken in full
+
+
+# ---- barge-in: talk over VEDA and it stops and listens ---------------------------------------------------------
+
+def test_decide_ignores_echo_and_acts_on_new_words():
+    from veda.voice.barge import decide
+
+    def wake(t):
+        return split_wake(t, PHRASES)
+
+    spoken = "Your plan starts on December first. Day one is ready with five tasks left."
+    assert decide("Day one is ready with five tasks", spoken, wake) is None  # that is VEDA's own voice coming back
+    assert decide("", spoken, wake) is None and decide("hmm", spoken, wake) is None
+    assert decide("what is the weather in Pune", spoken, wake) == ("command", "what is the weather in Pune")
+    assert decide("stop", spoken, wake) == ("stop", "")
+    assert decide("wait, open the camera", spoken, wake) == ("stop", "open the camera")
+    assert decide("Hey Veda, volume up", spoken, wake) == ("command", "volume up")
+    assert decide("Hey Veda", spoken, wake) == ("stop", "")
+
+
+def test_detector_throttles_speech_to_text_while_speaking():
+    from veda.voice.barge import BargeDetector
+
+    stt = Stt(["what is the time", "what is the date"])
+    t = [100.0]
+    det = BargeDetector(Segmenter(model=fake_silero), stt, lambda: "something else entirely",
+                        lambda x: split_wake(x, PHRASES), lambda a: (a, {}), lambda: t[0], min_words=2, cooldown_sec=1.2)
+    out = [det.feed(b) for b in blocks([0.05] * 20 + [0.001] * 20)]
+    assert [o for o in out if o] == [("command", "what is the time")]
+    t[0] += 0.5  # a second utterance only 0.5 s later: skipped, no speech-to-text spent on it
+    out = [det.feed(b) for b in blocks([0.05] * 20 + [0.001] * 20)]
+    assert [o for o in out if o] == [] and stt.calls == ["as"]
+
+
+def test_talking_over_a_spoken_answer_stops_it_and_answers_the_new_question(cfg, assistant):
+    # "system health" is being spoken (the player stays busy for a while); you cut in with a new question
+    stt = Stt(["Hey Veda, system health", "wait, what about the junk files"], [])
+    player = Player()
+    r = run(cfg, assistant, SPEECH + [0.001] * 40 + SPEECH + [0.001] * 20, stt, player=player, barge=True,
+            speaker=TalkingSpeaker(player, 400))
+    assert player.stopped >= 1  # VEDA was cut off
+    english = [t.english for t in r["turns"]]
+    assert english[0] == "system health" and any("junk" in e for e in english[1:])
+
+
+def test_echo_of_its_own_voice_does_not_interrupt(cfg, assistant):
+    stt = Stt(["Hey Veda, system health", "CPU twelve percent, RAM sixty percent"], [])
+    player = Player()
+    r = run(cfg, assistant, SPEECH + [0.001] * 40 + SPEECH + [0.001] * 20, stt, player=player, barge=True,
+            speaker=TalkingSpeaker(player, 400))
+    assert player.stopped == 0 and len(r["turns"]) == 1
+
+
+def test_barge_in_can_be_switched_off(cfg, assistant):
+    stt = Stt(["Hey Veda, system health", "what about the junk files"], [])
+    player = Player()
+    r = run(cfg, assistant, SPEECH + [0.001] * 40 + SPEECH + [0.001] * 20, stt, player=player, barge=False,
+            speaker=TalkingSpeaker(player, 400))
+    assert player.stopped == 0 and len(r["turns"]) == 1

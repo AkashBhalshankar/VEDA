@@ -2,7 +2,7 @@
 
 ## One floating companion (2026-11-30)
 - VEDA is now a single draggable, always-on-top **robot orb** (a round robot face; or an "aurora" sphere, switch with
-  the Look button), a compact 88 px on screen. Nothing else is on screen. It remembers where you leave it.
+  the Look button), a compact round orb of 60 px (in a transparent 104 px window, so its glow is never clipped square). Nothing else is on screen. It remembers where you leave it.
 - When you talk to it (or click it, or use the tray) a **response panel** opens beside the orb, writes the answer
   out, and shows **cards that fit the answer**: weather, web results with Open buttons, biggest files, system gauges,
   your study plan (tick tasks, Start studying), conversation recall, approvals (Approve / Reject), voice choices.

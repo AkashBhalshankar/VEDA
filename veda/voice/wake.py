@@ -21,6 +21,7 @@ import numpy as np
 from veda import persona
 from veda.agent.router import route
 from veda.voice.audio import SAMPLE_RATE
+from veda.voice.barge import BargeDetector, BargeWatcher
 
 log = logging.getLogger("veda.voice")
 
@@ -276,7 +277,8 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
                   on_state: Callable[[str], None] = lambda s: None, on_turn: Callable[[Any], None] = lambda t: None,
                   on_heard: Callable[[str, bool], None] = lambda text, woke: None, lock: Any = None,
                   clock: Callable[[], float] = time.monotonic, detector: WakeDetector | None = None,
-                  segmenter: Segmenter | None = None, is_muted: Callable[[], bool] = lambda: False,
+                  segmenter: Segmenter | None = None, barge_segmenter: Segmenter | None = None,
+                  is_muted: Callable[[], bool] = lambda: False,
                   mute_hotkey: str = "", toggle_mute: Callable[[], None] = lambda: None) -> None:
     """Always-on loop: wake phrase or hotkey starts a conversation; follow-ups need no wake word."""
     import contextlib
@@ -293,6 +295,10 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
     guard = lock or contextlib.nullcontext()
     busy = getattr(pipeline.player, "busy", lambda: False)
     hotkey_stops = bool(pipeline.opts.get("hotkey_stops_speech", True))  # the only way to cut VEDA off
+    barge_on = bool(pipeline.opts.get("barge_in", True))
+    barge = BargeDetector(barge_segmenter or Segmenter(max_sec=8.0), pipeline.stt, pipeline.spoken_recently if hasattr(pipeline, "spoken_recently")  # noqa: E501
+                          else (lambda: ""), lambda t: split_wake(t, phrases + ["hey veda", "rey veda"]),
+                          pipeline.prepare, clock, min_words=int(pipeline.opts.get("barge_min_words", 2))) if barge_on else None  # noqa: E501
     state = {"name": "", "window_until": 0.0, "arm_window": False, "echo_until": 0.0,
              "always": bool(opts.get("always", False))}
 
@@ -319,10 +325,36 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
         else:
             open_window_after_speech()
 
+    def handle_barge(hit: tuple[str, str] | None) -> None:
+        """You talked over VEDA: it has already stopped; now answer what you said, or just listen."""
+        if hit is None:
+            return
+        kind, text = hit
+        acknowledge()
+        if kind == "command" and text:
+            answer_text(text, "en")
+        else:  # "stop" / "wait" / "Hey Veda": listen for what comes next, no wake word needed
+            if text:
+                answer_text(text, "en")
+            else:
+                state["window_until"], state["arm_window"] = clock() + follow_up, False
+                seg.reset()
+                set_state("listening")
+
+    def watched(fn: Callable[[], Any]) -> Any:
+        """Run one answer while a helper thread listens for you interrupting (the loop itself is busy answering)."""
+        if barge is None:
+            return fn()
+        with BargeWatcher(barge, mic, pipeline.interrupt) as watcher:
+            out = fn()
+        if watcher.result is not None:
+            state["pending_barge"] = watcher.result
+        return out
+
     def answer_speech(speech: np.ndarray) -> None:
         set_state("thinking")
         with guard:
-            turn = pipeline.process_speech(speech, session)
+            turn = watched(lambda: pipeline.process_speech(speech, session))
         finish(turn)
 
     def answer_text(text: str, lang: str) -> None:
@@ -333,7 +365,7 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
                 turn = pipeline.respond_canned(persona.smalltalk(pipeline.cfg, "bye", 0), english, lang, heard=text)
         else:
             with guard:
-                turn = pipeline.respond(english, lang, session, heard=text)
+                turn = watched(lambda: pipeline.respond(english, lang, session, heard=text))
         finish(turn)
 
     names = " / ".join(f"'{p.title()}'" for p in phrases)
@@ -386,11 +418,22 @@ def run_wake_loop(pipeline: Any, session: Any, mic: Any, is_pressed: Callable[[s
                 if speech.size >= 0.3 * SAMPLE_RATE:
                     answer_speech(speech)
             continue
-        if busy():  # VEDA is talking: do not listen to ourselves
+        if state.get("pending_barge"):  # you interrupted while VEDA was answering
+            hit, state["pending_barge"] = state["pending_barge"], None
+            handle_barge(hit)
+            continue
+        if busy():  # VEDA is talking: listen only for you interrupting, never for its own voice
             state["echo_until"] = now + 0.4
             seg.reset()
             set_state("speaking")
+            if barge is not None:
+                hit = barge.feed(block)
+                if hit is not None:
+                    pipeline.interrupt()
+                    handle_barge(hit)
             continue
+        if barge is not None:
+            barge.reset()
         if now < state["echo_until"]:
             continue
         if state["arm_window"]:
