@@ -9,7 +9,9 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: ruff check .
-      - run: pytest -q --cov=veda --cov-fail-under=80
+      - run: pytest -q --cov=veda --cov-fail-under=80 --junitxml=junit.xml
+      - if: failure()
+        run: python scripts/ci_failures.py junit.xml
   ui:
     runs-on: windows-latest
     defaults:
