@@ -178,7 +178,8 @@ class MoreActions:
                     ", past its date" if p["days_left"] is not None else "")
             lines.append(f"{g['name']}: {p['percent']}% ({p['done']} of {p['topics']} topics){days}, "
                          f"{hours_text(p['week_minutes'])} this week")
-        lines.append(f"Study streak: {self.prep.streak()} days.")
+        streak = self.prep.streak()
+        lines.append(f"Study streak: {streak} day{'s' if streak != 1 else ''}.")
         nxt = self.prep.suggest(one["id"] if one else None, 1)
         if nxt:
             lines.append(f"Next up: {nxt[0]['name']}.")

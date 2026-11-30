@@ -326,3 +326,9 @@ def test_registry_has_the_slice_b_tools(cfg, safety):
     assert reg.call("delete_expense", {"id": 99}).text == "I couldn't find expense #99."
     assert "no preparation goals" in reg.call("prep_status", {}).text
     assert reg.call("expense_summary", {}).text == "No expenses in total."
+
+
+def test_streak_wording_is_singular_for_one_day(prod):
+    prod.prep_add_goal("start preparing for GATE")
+    prod.prep_log("I studied algebra for 20 minutes")
+    assert "Study streak: 1 day." in prod.prep_status("")[0]
