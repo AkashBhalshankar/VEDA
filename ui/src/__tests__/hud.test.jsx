@@ -41,6 +41,8 @@ const PANELS = {
     tracks: [{ name: "DSA (Python)", done: 1, total: 77 }, { name: "System design", done: 0, total: 77 }],
     week: [{ date: "2026-12-01", weekday: "Tue", off: false, done: 1, total: 3, today: true }, { date: "2026-12-06", weekday: "Sun", off: true, done: 0, total: 0, today: false }],
     upcoming: [{ date: "2026-12-02", weekday: "Wed", focus: "Array basics | TCP vs UDP" }],
+    plans: [{ name: "study_plan", title: "90-day study plan", active: true }, { name: "gate", title: "GATE preparation", active: false }],
+    topics: [{ id: 1, name: "Chess", minutes: 30 }],
     focus: { phase: "idle", remaining: 0, minutes_today: 0 } },
   system: { processes: [{ name: "llama-server.exe", pid: 1, memory: 4 * 1024 ** 3 }], history: [], junk: "Junk: 12 files, 70 MB",
     defender: "Defender: all good", updates: "" },
@@ -259,6 +261,18 @@ describe("the other screens", () => {
     fireEvent.click(screen.getByTestId("study-start"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/study/start"));
     expect(screen.getByTestId("study-week").textContent).toContain("off");
+  });
+
+  it("Study: add and remove your own topics and switch plans", async () => {
+    const { post } = await open("study", "screen-study");
+    expect(await screen.findByText("Chess")).toBeTruthy();
+    fireEvent.change(screen.getByTestId("topic-name"), { target: { value: "Spanish" } });
+    fireEvent.click(screen.getByTestId("topic-add"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/topic", { name: "Spanish", minutes: 30 }));
+    fireEvent.click(screen.getByTestId("topic-remove-1"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/topic/remove", { id: 1 }));
+    fireEvent.click(screen.getByTestId("plan-gate"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/plan", { name: "gate" }));
   });
 
   it("Study: says so when there is no plan file", async () => {

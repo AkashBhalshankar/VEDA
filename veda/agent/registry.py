@@ -18,7 +18,7 @@ from veda.auto.actions import AutoActions
 from veda.dev.actions import DevActions
 from veda.fun import Fun
 from veda.productivity.actions import Productivity
-from veda.productivity.study import StudyActions, StudyPlan
+from veda.productivity.study import StudyActions, StudyPlan, StudyTopics
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
 from veda.tools import apps, desktop, files, health, system
@@ -106,7 +106,10 @@ class Registry:
         self.dev.on_model_change = lambda: self.on_model_change and self.on_model_change()
         self.web = WebActions(cfg)
         self.auto = AutoActions(cfg, safety, self.prod)
-        self.study_plan = StudyPlan((cfg.get("study") or {}).get("plan_file"))
+        study_cfg = cfg.get("study") or {}
+        self.voice_ctl = None
+        self.study_plan = StudyPlan(study_cfg.get("plan_file"), topics=StudyTopics(cfg["paths"]["db_file"]),
+                                    plans_dir=study_cfg.get("plans_dir"), db_path=cfg["paths"]["db_file"])
         self.study = StudyActions(self.study_plan, focus=lambda minutes: self.prod.focus("start", minutes)[0])
         self.fun = Fun(cfg, on_persona_change=lambda: self.on_model_change and self.on_model_change())
         self.auto.routines.junk_fn = lambda: files.find_junk(cfg, env=junk_env, max_files=self.max_files)
@@ -515,10 +518,19 @@ class Registry:
             ("desktop", "Control the desktop: Camera video and photos, media keys, "
              "volume, minimize/maximize/close windows, screenshots, click a button by name, type text.",
              lambda text: desktop.run(text), {"text": txt}, "read"),
+            ("voice_switch", "Change VEDA's speaking voice (female, male, or a name) or list the voices.",
+             lambda text: self.voice_switch(text), {"text": txt}, "read"),
             ("study_today", "Today's study plan: what to study and when.", self.study_today, {}, "read"),
             ("study_start", "Start studying: pick the current or next task from the plan and start a focus timer.",
              self.study.start, {}, "read"),
             ("study_done", "Tick off the current study task in the plan.", self.study.done, {}, "read"),
+            ("study_topic_add", "Add your own study topic (name and minutes a day).", self.study.add_topic,
+             {"text": txt}, "read"),
+            ("study_topic_remove", "Remove one of your own study topics.", self.study.remove_topic, {"text": txt},
+             "read"),
+            ("study_topics", "List your own study topics.", self.study.list_topics, {}, "read"),
+            ("study_plans", "List your study plans.", self.study.list_plans, {}, "read"),
+            ("study_switch", "Switch to another study plan by name.", self.study.switch_plan, {"text": txt}, "read"),
             ("study_status", "Progress on the study plan.", self.study.status, {}, "read"),
             ("fun_joke", "Tell a joke.", lambda: (self.fun.joke(), None), {}, "read"),
             ("fun_wisdom", "Share a word of wisdom.", lambda: (self.fun.wisdom(), None), {}, "read"),
@@ -528,6 +540,12 @@ class Registry:
         ]
         return [Tool(name, desc, self._wrap(fn), kind=kind, llm=False, params={k: v for k, v in params.items()})
                 for name, desc, fn, params, kind in specs]
+
+    def voice_switch(self, text: str) -> tuple[str, Any]:
+        ctl = getattr(self, "voice_ctl", None)  # the speaker, attached by the voice pipeline
+        if ctl is None:
+            return "My voice isn't running right now, so there is nothing to change.", None
+        return ctl.switch(text)
 
     def study_today(self) -> tuple[str, Any]:
         """The study plan file if you have one, otherwise the preparation tracker's suggestion."""

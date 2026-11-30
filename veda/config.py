@@ -117,7 +117,7 @@ DEFAULTS: dict[str, Any] = {
         "gaming": {"close": ["onedrive", "teams", "spotify"], "say": "Gaming mode is on."},
     },
     "plugins": {"enabled": True, "dir": "plugins"},
-    "study": {"plan_file": "study_plan.json"},  # your day-by-day plan; the Study screen and "start studying" use it
+    "study": {"plan_file": "study_plan.json", "plans_dir": "study_plans"},  # your plan; extra plans go in plans_dir
     "telegram": {
         "enabled": False,         # create a bot with @BotFather (free), then fill token and chat_id
         "token": "",              # or env VEDA_TELEGRAM_TOKEN
@@ -307,6 +307,7 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     rag["index_file"] = expand_path(rag["index_file"], paths["data_dir"])
     cfg["plugins"]["dir"] = expand_path(cfg["plugins"]["dir"], base_dir)
     cfg["study"]["plan_file"] = expand_path(cfg["study"]["plan_file"], base_dir)
+    cfg["study"]["plans_dir"] = expand_path(cfg["study"]["plans_dir"], base_dir)
     voice = cfg["voice"]
     voice["models_dir"] = expand_path(voice["models_dir"], base_dir)
     cfg["hud"]["dist_dir"] = expand_path(cfg["hud"]["dist_dir"], base_dir)

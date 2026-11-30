@@ -110,3 +110,75 @@ def test_without_a_plan_file_the_old_prep_tracker_answers(cfg, safety, tmp_path)
     reg = Registry(cfg, safety, junk_env={})
     out = reg.call("study_today", {})
     assert "can't find your study plan" not in out.text  # the preparation tracker's own answer
+
+
+# ---- your own topics and several plans -----------------------------------------------------------------------
+
+
+@pytest.fixture
+def lib(cfg, tmp_path):
+    from veda import db
+    from veda.productivity.study import StudyTopics
+    db.init_db(cfg["paths"]["db_file"])
+    plans = tmp_path / "plans"
+    plans.mkdir()
+    (plans / "gate.json").write_text(json.dumps({"plan": "GATE preparation", "days": [
+        {"day": 1, "date": "2026-12-01", "weekday": "Tuesday", "week": 1, "off": False, "focus": "maths",
+         "tasks": [{"time": "08:00-09:00", "track": "Maths", "task": "limits", "done": False}]}]}), encoding="utf-8")
+    main = make_plan(tmp_path)
+    topics = StudyTopics(cfg["paths"]["db_file"])
+    plan = StudyPlan(main, today=lambda: date(2026, 12, 1), now=lambda: datetime(2026, 12, 1, 10, 0), topics=topics,
+                     plans_dir=plans, db_path=cfg["paths"]["db_file"])
+    return StudyActions(plan, focus=lambda m: f"timer {m}")
+
+
+def test_minutes_phrases():
+    from veda.productivity.study import parse_minutes
+    assert [parse_minutes(t) for t in ("1 hour daily", "45 minutes", "half an hour", "2 hrs", "an hour and a half", "x")] \
+        == [60, 45, 30, 120, 90, 30]
+
+
+def test_add_topic_shows_up_as_its_own_task_and_can_be_ticked(lib):
+    text, data = lib.add_topic("add a study topic: system design interviews, 1 hour daily")
+    assert "system design interviews" in text and data["topic"]["minutes"] == 60
+    st = lib.plan.state()
+    extra = [t for t in st["tasks"] if t.get("extra")]
+    assert len(extra) == 1 and extra[0]["track"] == "system design interviews" and st["day"]["total"] == 4
+    assert lib.tick("2026-12-01", extra[0]["index"], True)
+    assert lib.plan.state()["day"]["done"] == 1
+    assert lib.tick("2026-12-01", 1999, True) is False  # no such topic
+
+
+def test_adding_the_same_topic_updates_it_and_remove_works(lib):
+    lib.add_topic("add chess to my study topics for 30 minutes")
+    lib.add_topic("add chess to my study topics for 45 minutes")
+    assert [t["minutes"] for t in lib.plan.topics.list()] == [45]
+    assert "Removed chess" in lib.remove_topic("remove the study topic chess")[0]
+    assert "couldn't find" in lib.remove_topic("remove the study topic chess")[0]
+
+
+def test_topic_done_when_everything_else_is_finished(lib):
+    lib.add_topic("add chess to my study topics for 30 minutes")
+    for _ in range(4):
+        lib.done()
+    assert "everything for today" in lib.done()[0] or "nothing to tick" in lib.done()[0]
+
+
+def test_several_plans_list_and_switch_and_remember(lib, cfg):
+    names = [p["name"] for p in lib.plan.plans()]
+    assert names == ["plan", "gate"]
+    assert "2 study plans" in lib.list_plans()[0]
+    assert "Switched to GATE preparation" in lib.switch_plan("switch to my GATE plan")[0]
+    assert lib.plan.state()["plan"] == "GATE preparation"
+    again = StudyPlan(lib.plan.main_path, plans_dir=lib.plan.plans_dir, db_path=cfg["paths"]["db_file"])
+    assert again.state()["plan"] == "GATE preparation"  # remembered after a restart
+    assert "don't have a plan like that" in lib.switch_plan("switch to the cooking plan")[0]
+
+
+@pytest.mark.parametrize("text,intent", [
+    ("add a study topic: chess, 30 minutes", "study_topic_add"), ("remove the study topic chess", "study_topic_remove"),
+    ("what are my study topics", "study_topics"), ("list my study plans", "study_plans"),
+    ("switch to my GATE plan", "study_switch"), ("add topics transformers, RAG to GATE", "prep_add_topics"),
+])
+def test_topic_and_plan_phrases(text, intent):
+    assert route(text).name == intent

@@ -95,6 +95,8 @@ class VoicePipeline:
         self.denoiser, self.clock = denoiser, clock
         self.last_stats: dict = {}
         self.corrector = Corrector(cfg)
+        if hasattr(self.speaker, "switch"):
+            self.assistant.registry.voice_ctl = self.speaker  # "use a female voice"
 
     def prepare(self, audio: np.ndarray) -> tuple[np.ndarray, dict]:
         """Level-normalize, find speech on the original signal, then (optionally) use a denoised version for STT.

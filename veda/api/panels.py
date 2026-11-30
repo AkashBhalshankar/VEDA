@@ -29,7 +29,8 @@ SCREEN_FOR = {
     "focus_timer": "day", "add_expense": "day", "expense_summary": "day", "list_expenses": "day",
     "add_journal": "day", "read_journal": "day", "prep_add_goal": "day", "prep_add_topics": "day",
     "prep_log": "day", "prep_mark": "day", "prep_status": "day", "prep_next": "day", "routine_briefing": "home",
-    "study_today": "study", "study_start": "study", "study_done": "study", "study_status": "study",
+    "study_today": "study", "study_start": "study", "study_topic_add": "study", "study_topic_remove": "study",
+    "study_topics": "study", "study_plans": "study", "study_switch": "study", "study_done": "study", "study_status": "study",  # noqa: E501
     "dev_projects": "dev", "dev_add_project": "dev", "dev_switch_project": "dev", "dev_remember": "dev",
     "dev_project_info": "dev", "dev_status": "dev", "dev_checkpoint": "dev", "dev_restore": "dev",
     "dev_commit": "dev", "dev_push": "dev", "dev_tests": "dev", "dev_explain": "dev", "dev_standup": "dev",
@@ -38,7 +39,7 @@ SCREEN_FOR = {
     "index_files": "files", "index_status": "files", "routine_weekly": "files", "read_page": "files",
     "web_search": "files", "undo": "activity", "modes_list": "control", "mode_switch": "control",
     "mode_off": "control", "routines_status": "control", "routine_set": "control", "plugins_list": "control",
-    "persona_switch": "control", "telegram_status": "control",
+    "persona_switch": "control", "voice_switch": "control", "telegram_status": "control",
 }
 _SCREEN_WORDS = {
     "home": r"home|main|overview|dashboard|start",

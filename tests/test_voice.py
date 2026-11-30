@@ -621,3 +621,44 @@ def test_mic_test_reports_level_speech_and_transcript(cfg, assistant, capsys):
                                player=FakePlayer(), vad=lambda a: np.zeros(0, np.float32), denoiser=lambda a: a)
     assert run_mic_test(cfg, pipeline=silent_vad, recorder=Rec(tone(1.0)), clock=clock) == 1
     assert "No speech detected" in capsys.readouterr().out
+
+
+# ---- switching the speaking voice ------------------------------------------------------------------------------
+
+
+def test_pick_voice_by_gender_name_and_cycle():
+    from veda.voice.tts import pick_voice
+    assert pick_voice("use a female voice", None) == "jenny"
+    assert pick_voice("use a female voice", "jenny") == "amy"
+    assert pick_voice("switch to a male voice", "alan") == "ryan"
+    assert pick_voice("use the lessac voice", None) == "lessac"
+    assert pick_voice("change your voice", "alan") == "ryan"
+    assert pick_voice("hello there", None) is None
+
+
+def test_router_voice_phrases():
+    from veda.agent.router import route
+    for t in ("use a female voice", "change your voice", "what voices do you have", "speak like a woman"):
+        assert route(t).name == "voice_switch"
+    for t in ("make a note about the voice recorder", "set a reminder to call the man", "how is my voice"):
+        assert (route(t).name if route(t) else None) != "voice_switch"
+
+
+def test_speaker_switch_saves_and_restores(cfg, tmp_path):
+    from veda import db
+    from veda.voice.tts import VOICES, Speaker
+    db.init_db(cfg["paths"]["db_file"])
+    models = tmp_path / "models"
+    (models / "piper").mkdir(parents=True, exist_ok=True)
+    for _name, (file, _g, _d) in VOICES.items():
+        (models / "piper" / file).write_bytes(b"x")
+    cfg["voice"]["models_dir"] = models
+    cfg["voice"]["voices"] = {"en": "piper/" + VOICES["alan"][0]}
+    sp = Speaker(cfg, player=object(), loader=lambda p: p)
+    assert sp.current == "alan"
+    text, data = sp.switch("use a female voice")
+    assert data == {"voice": "jenny"} and "Jenny" in text
+    assert Speaker(cfg, player=object(), loader=lambda p: p).current == "jenny"  # remembered
+    assert "Amy" in sp.switch("what voices do you have")[0]
+    (models / "piper" / VOICES["amy"][0]).unlink()
+    assert "isn't downloaded" in sp.switch("use the amy voice")[0]

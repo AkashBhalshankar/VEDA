@@ -31,3 +31,5 @@ ui/electron-debug.log
 # personal study plan (VEDA writes your done ticks into it)
 study_plan.json
 study_plan.json.bak
+study_plans/*.json
+study_plans/*.bak

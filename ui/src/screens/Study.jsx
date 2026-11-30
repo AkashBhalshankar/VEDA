@@ -9,6 +9,8 @@ export default function Study({ load, bump, post }) {
   const { data, error, reload } = usePanel("study", { load, bump, refreshMs: 4000 });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [name, setName] = useState("");
+  const [minutes, setMinutes] = useState(30);
   if (!data) return <Panel title="Study"><Loading error={error} /></Panel>;
   if (!data.loaded) {
     return (
@@ -26,6 +28,13 @@ export default function Study({ load, bump, post }) {
     reload();
   };
   const start = () => act(async () => { const r = await post("/study/start"); setNote(r.text || ""); });
+  const addTopic = (e) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    act(async () => { await post("/study/topic", { name: name.trim(), minutes: Number(minutes) || 30 }); setName(""); });
+  };
+  const removeTopic = (t) => act(() => post("/study/topic/remove", { id: t.id }));
+  const usePlan = (p) => act(async () => { await post("/study/plan", { name: p.name }); setNote(`Switched to ${p.title}.`); });
   const tick = (t) => act(() => post("/study/task", { date: day.date, index: t.index, done: !t.done }));
   const banner = { upcoming: `Your plan starts on ${data.start}. You can begin Day 1 now.`, finished: "The plan has ended.",
     gap: "No study planned today. Showing the next study day." }[data.mode];
@@ -51,6 +60,15 @@ export default function Study({ load, bump, post }) {
             )}
           </div>
         </div>
+        {data.plans && data.plans.length > 1 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2" data-testid="study-plans">
+            <span className="label">Plan</span>
+            {data.plans.map((p) => (
+              <button key={p.name} className={`btn ${p.active ? "btn-on" : ""}`} aria-pressed={p.active} onClick={() => usePlan(p)} disabled={busy}
+                data-testid={`plan-${p.name}`}>{p.title.length > 34 ? `${p.title.slice(0, 32)}...` : p.title}</button>
+            ))}
+          </div>
+        )}
         {note && <p className="mt-2 text-sm text-dim" role="status" data-testid="study-note">{note}</p>}
       </Panel>
 
@@ -70,6 +88,7 @@ export default function Study({ load, bump, post }) {
                       <span className="num text-sm" style={{ color: "var(--a)" }}>{t.time}</span>
                       <span className="label">{t.track}</span>
                       {tag && <Tag tone={tag[1]}>{tag[0]}</Tag>}
+                      {t.extra && <Tag tone="dim">My topic</Tag>}
                     </div>
                     <div className={`mt-0.5 text-sm ${t.done ? "text-dim line-through" : ""}`}>{t.task}</div>
                   </div>
@@ -99,6 +118,28 @@ export default function Study({ load, bump, post }) {
             </li>
           ))}
         </ul>
+      </Panel>
+
+      <Panel title="My topics" right={`${(data.topics || []).length}`} className="lg:col-span-2" delay={210}>
+        {(data.topics || []).length === 0 ? <Empty>No extra topics yet. Add one below, or say "add a study topic, chess, 30 minutes".</Empty> : (
+          <ul className="mb-3 flex flex-wrap gap-2" data-testid="study-topics">
+            {data.topics.map((t) => (
+              <li key={t.id} className="flex items-center gap-2 border border-[rgb(var(--glow)/.3)] px-2.5 py-1 text-sm">
+                <span>{t.name}</span><span className="num text-dim">{t.minutes} min</span>
+                <button className="text-dim hover:text-[var(--bad)]" aria-label={`Remove ${t.name}`} onClick={() => removeTopic(t)} disabled={busy}
+                  data-testid={`topic-remove-${t.id}`}>x</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="flex flex-wrap items-center gap-2" onSubmit={addTopic}>
+          <input className="min-w-[14rem] flex-1 border border-[rgb(var(--glow)/.4)] bg-black/30 px-3 py-1.5 text-sm outline-none focus:border-[var(--a)]"
+            placeholder="New topic, e.g. Spanish" aria-label="New topic" value={name} onChange={(e) => setName(e.target.value)} data-testid="topic-name" />
+          <input className="num w-20 border border-[rgb(var(--glow)/.4)] bg-black/30 px-2 py-1.5 text-sm outline-none focus:border-[var(--a)]" type="number" min="5"
+            max="480" step="5" aria-label="Minutes a day" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+          <span className="text-xs text-dim">min / day</span>
+          <button className="btn btn-on" type="submit" disabled={busy || !name.trim()} data-testid="topic-add">Add topic</button>
+        </form>
       </Panel>
 
       <Panel title="Coming up" delay={240}>

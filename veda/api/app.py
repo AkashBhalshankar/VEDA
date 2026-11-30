@@ -39,8 +39,21 @@ class ChatIn(BaseModel):
 
 class StudyTaskIn(BaseModel):
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
-    index: int = Field(ge=0, le=50)
+    index: int = Field(ge=0, le=5000)
     done: bool = True
+
+
+class TopicIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    minutes: int = Field(default=30, ge=5, le=480)
+
+
+class TopicRemoveIn(BaseModel):
+    id: int = Field(ge=1)
+
+
+class PlanIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
 
 
 class ApproveIn(BaseModel):
@@ -185,10 +198,27 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
 
     @app.post("/study/task")
     def study_task(body: StudyTaskIn) -> dict:
-        task = assistant.registry.study_plan.set_done(body.date, body.index, body.done)
-        if task is None:
+        if not assistant.registry.study.tick(body.date, body.index, body.done):
             raise HTTPException(404, "no such study task")
-        return {"ok": True, "done": task.get("done", False)}
+        return {"ok": True, "done": body.done}
+
+    @app.post("/study/topic")
+    def study_topic(body: TopicIn) -> dict:
+        topic = assistant.registry.study_plan.topics.add(body.name, body.minutes)
+        return {"ok": True, "topic": topic}
+
+    @app.post("/study/topic/remove")
+    def study_topic_remove(body: TopicRemoveIn) -> dict:
+        if assistant.registry.study_plan.topics.remove(body.id) is None:
+            raise HTTPException(404, "no such topic")
+        return {"ok": True}
+
+    @app.post("/study/plan")
+    def study_plan(body: PlanIn) -> dict:
+        hit = assistant.registry.study_plan.switch(body.name)
+        if hit is None:
+            raise HTTPException(404, "no such plan")
+        return {"ok": True, "plan": hit["title"]}
 
     @app.post("/study/start")
     def study_start() -> dict:

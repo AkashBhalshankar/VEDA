@@ -22,6 +22,10 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b(?!.*\bcheckpoint\b)", _I)),
     ("confirm_again", re.compile(r"\bconfirm again\b|\byes,?\s+really\b|\bi'?m sure\b", _I)),
     ("confirm", re.compile(r"^\W*(yes|yeah|yep|ok(ay)?|sure|go ahead|do it|confirm(ed)?|approve[d]?)\b", _I)),
+    ("voice_switch", re.compile(
+        r"^(?!.*\b(note|remind|reminder|recorder|recording|todo|message|memo)\b)(?:.*\b(change|switch|swap|use|set|make|give me|talk|speak|try)\b.*\bvoice\b)|\b(female|male|woman|man|girl|boy) voice\b|"  # noqa: E501
+        r"\b(another|different|other|new) voice\b|\bwhat voices\b|\bvoices (do you|can you)\b|"
+        r"\b(speak|talk|sound) like a (woman|man|girl|boy|lady|guy)\b", _I)),
     ("desktop", re.compile(r".")),
     ("open_app", re.compile(
         r"^(?!.*\bproject\b).*\b(open|launch|start|run|bring up|fire up|turn on|switch on)\b.*" + apps.APP_RE, _I)),
@@ -176,6 +180,16 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"^\W*(please\s+)?(can you\s+)?(calculate|compute|work out|evaluate|what is|what's|whats|how much is|solve)\b"
         r"|^\W*[\d(][\d\s.,+\-*/%()^x×÷]*[\d)]\W*$|\bpercent of\b|\d+\s*%\s*of\b", _I)),
     # study plan (before the preparation tracker, which also answers "study plan")
+    ("study_topic_add", re.compile(
+        r"\badd\b.*\bstudy (topics?|subjects?)\b|\b(add|create)\b.*\bto my study (plan|topics|list)\b|"
+        r"\bnew study (topic|subject)\b", _I)),
+    ("study_topic_remove", re.compile(
+        r"\b(remove|delete|drop|forget)\b.*\bstudy (topics?|subjects?)\b|\b(remove|delete|drop)\b.*\bfrom my study "
+        r"(topics|plan|list)\b", _I)),
+    ("study_topics", re.compile(r"\b(my|the|all) study (topics|subjects)\b|\bwhat (topics|subjects) do i have\b", _I)),
+    ("study_plans", re.compile(
+        r"\b(list|show|which|what|how many)\b.*\bstudy plans\b|\bmy study plans\b", _I)),
+    ("study_switch", re.compile(r"\b(switch|change|use|swap)\b.*\b(plan|study plan)\b", _I)),
     ("study_done", re.compile(
         r"\b(mark|tick|check)\b.*\b(study|session|current task|this task|that task)\b.*\b(done|complete[d]?|finished)\b|"  # noqa: E501
         r"\b(i('ve| have)?|we)\s+(finished|completed|done)\b.*\b(study|session|this task|that task|the task)\b|"
@@ -355,7 +369,7 @@ def route(text: str) -> Intent | None:
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
-                    "macro_delete", "persona_switch", "ui_show", "open_app", "desktop"):
+                    "macro_delete", "persona_switch", "ui_show", "open_app", "desktop", "voice_switch", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
             args["text"] = text
         if name == "web_search":
             args["query"] = text
