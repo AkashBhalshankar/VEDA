@@ -521,7 +521,7 @@ class Registry:
              lambda text: apps.open_app(text, self.cfg.get("apps")), {"text": txt}, "read"),
             ("desktop", "Control the desktop: Camera video and photos, media keys, "
              "volume, minimize/maximize/close windows, screenshots, click a button by name, type text.",
-             lambda text: desktop.run(text), {"text": txt}, "read"),
+             lambda text: desktop.run(text, compose=self._compose), {"text": txt}, "read"),
             ("file_read", "Read or summarize a file by name or path (text, PDF, Word, images by OCR).",
              lambda text: self.files.read_file(text), {"text": txt}, "read"),
             ("file_open", "Open a file or folder in its normal app.", lambda text: self.files.open_path(text), {"text": txt},  # noqa: E501
@@ -544,6 +544,8 @@ class Registry:
             ("apps_running", "Which apps have a window open right now.", lambda: self.files.running_apps(), {}, "read"),
             ("apps_installed", "Which programs are installed.", lambda: self.files.installed_apps(), {}, "read"),
             ("app_close", "Politely close an app by name.", lambda text: self.files.close_app(text), {"text": txt}, "read"),  # noqa: E501
+            ("open_any_app", "Open any app that is installed (found by name in the Start menu).",
+             lambda text: apps.open_installed(text), {"text": txt}, "read"),
             ("open_site", "Open a website or search on one (YouTube, Maps, Wikipedia, GitHub, Gmail, Amazon...).",
              lambda text: sites.open_site(text), {"text": txt}, "read"),
             ("weather", "Weather now and today's outlook for a place.",
@@ -573,6 +575,13 @@ class Registry:
         ]
         return [Tool(name, desc, self._wrap(fn), kind=kind, llm=False, params={k: v for k, v in params.items()})
                 for name, desc, fn, params, kind in specs]
+
+    def _compose(self, request: str) -> str | None:
+        """Have the local model write the text for "write a letter to my manager in notepad"."""
+        from veda.web import llm
+
+        return llm.chat(self.cfg, "You write text for the user to paste into a document. Output only the text itself: "
+                        "no preface, no markdown, plain sentences, under 180 words.", f"Write {request}.", num_predict=320)  # noqa: E501
 
     def voice_switch(self, text: str) -> tuple[str, Any]:
         ctl = getattr(self, "voice_ctl", None)  # the speaker, attached by the voice pipeline

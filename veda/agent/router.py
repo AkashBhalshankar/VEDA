@@ -54,7 +54,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"\b(speak|talk|sound) like a (woman|man|girl|boy|lady|guy)\b", _I)),
     ("desktop", re.compile(r".")),
     ("open_app", re.compile(
-        r"^(?!.*\bproject\b).*\b(open|launch|start|run|bring up|fire up|turn on|switch on)\b.*" + apps.APP_RE, _I)),
+        r"^(?!.*\b(project|remind|reminder|note that)\b).*\b(open|launch|start|run|bring up|fire up|turn on|switch on)\b.*" + apps.APP_RE, _I)),  # noqa: E501
     ("smalltalk:greeting", re.compile(
         r"^\W*(hi|hello|hey|hai|yo|namaste|namaskaram|good (morning|afternoon|evening))\W*(there|veda)?\W*$", _I)),
     ("smalltalk:how_are_you", re.compile(
@@ -327,6 +327,7 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"|\b(cpu|ram|memory|battery|uptime)\b",
         _I)),
     ("help", re.compile(r"^\W*(help|what can you do|commands)\W*$", _I)),
+    ("open_any_app", re.compile(r"^\W*(please \s*)?(can you \s*)?(open|launch)\s+(the \s*|my \s*)?[\w .+-]{2,30}\W*$", _I)),  # noqa: E501
 ]
 
 _PATH_RE = re.compile(r"\"([^\"]+)\"|'([A-Za-z]:\\[^']*)'|([A-Za-z]:\\[^\s\"'?,]*)", _I)
@@ -397,7 +398,7 @@ def route(text: str) -> Intent | None:
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
                     "macro_delete", "persona_switch", "ui_show", "open_app", "desktop", "voice_switch", "history_recall", "weather", "open_site",  # noqa: E501
                     "file_read", "file_open", "file_list", "file_create", "folder_create", "file_copy", "file_edit", "file_move",  # noqa: E501
-                    "file_rename", "file_delete", "app_close", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
+                    "file_rename", "file_delete", "app_close", "open_any_app", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
             args["text"] = text
         if name == "web_search":
             args["query"] = text
