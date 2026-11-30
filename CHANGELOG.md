@@ -1,5 +1,21 @@
 # Changelog
 
+## Phase 4 - File intelligence (2026-11-30)
+- Ask in plain words: "find the invoice from March", "where is my resume", "search my files for the loan
+  agreement". Answers come from a local, read-only index; typed or spoken, no LLM needed.
+- Index (`veda/rag/`): text/markdown/code/csv/json/html, PDF (pypdf), Word (python-docx) and images (RapidOCR);
+  incremental (unchanged files are skipped, edits re-indexed, deleted files removed), runs in the background.
+  Never reads secrets (.env, keys, certificates, password files), hidden/build/system folders or VEDA's own data.
+- Hybrid search: keywords (SQLite FTS5 / BM25) + embeddings (`nomic-embed-text` via Ollama) + file names, with
+  hints from the question: month, year, "last week", "yesterday", "pdf", "photo". Keyword search keeps working
+  when Ollama is down; vectors are filled in on the next run.
+- Commands: `python -m veda index [folder] [--force]`, `python -m veda find <words>`; tools `search_files`,
+  `index_files`, `index_status`; `veda doctor` checks the embedding model.
+- Decision vs plan (ChromaDB): embeddings are stored in SQLite (float32 blobs + numpy cosine) next to the FTS5
+  index: no new heavy dependency, atomic incremental updates, and it fits one file (`data/rag.db`).
+- Calibrated on the real model: related texts score 0.6-0.8, unrelated 0.4-0.55, so `rag.min_similarity: 0.55`.
+- New dependencies: pypdf, python-docx, rapidocr-onnxruntime (optional: without it images are found by name).
+
 ## Phase 3.5 - Hands-free voice, JARVIS persona, mute (2026-11-30)
 - Wake words ("Hey Veda", "Rey Veda", "Hey", "Rey"): always-listening loop with Silero VAD, a chime when it
   wakes, a 30 s follow-up window without the wake word, and "Hey Veda, keep listening" for free conversation

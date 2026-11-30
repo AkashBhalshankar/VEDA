@@ -20,7 +20,7 @@ def piper_loader(path: Path) -> Any:
 
 def speakable(text: str) -> str:
     """Make a reply nicer to hear: arrows, units and symbols spoken as words."""
-    text = text.replace("->", " to ").replace("%", " percent")
+    text = text.replace("->", " to ").replace("%", " percent").replace("_", " ")
     text = re.sub(r"(\d)\s?GB\b", r"\1 gigabytes", text)
     text = re.sub(r"(\d)\s?MB\b", r"\1 megabytes", text)
     text = re.sub(r"(\d)\s?KB\b", r"\1 kilobytes", text)

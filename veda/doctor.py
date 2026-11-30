@@ -114,6 +114,13 @@ def check_models(cfg: dict, installed: list[str] | None) -> list[CheckResult]:
             results.append(CheckResult("router model", OK, f"{router} installed"))
         else:
             results.append(CheckResult("router model", WARN, f"{router} missing (optional); 'ollama pull {router}'"))
+    embed = (cfg.get("rag") or {}).get("embed_model")
+    if embed:
+        if _has_model(installed, embed):
+            results.append(CheckResult("embedding model", OK, f"{embed} installed (file search)"))
+        else:
+            results.append(CheckResult("embedding model", WARN,
+                                       f"{embed} missing (file search uses keywords only); 'ollama pull {embed}'"))
     return results
 
 

@@ -67,6 +67,16 @@ python -m veda serve --voice                 # or just the backend: HUD at http:
   lacks (installing it puts ~3 GB on C:). The Tauri shell (`ui/src-tauri`) is kept and compiled in CI; to use
   it, install the Windows SDK and run `cd ui; npx tauri build --no-bundle` from PowerShell.
 
+## Find your files
+```powershell
+ollama pull nomic-embed-text                  # once (~270 MB, stored where your Ollama models are)
+python -m veda index                          # builds the index of rag.roots (Documents, Desktop, Downloads)
+python -m veda find the invoice from March    # or say: "Hey Veda, find the invoice from March"
+```
+Add your own folders under `rag:` in `veda.yaml` (for example `"D:/Work"`). Indexing is read-only, runs in the
+background (also by voice: "index my files") and only re-reads files that changed. Passwords, keys, `.env`
+files, hidden and build folders are never indexed.
+
 ## Voice
 Hands-free by default: say **"Hey Veda"** (chime), then talk. "Hey Veda, keep listening" lets you chat without the
 wake word until you say "go to sleep". **Mute** with the HUD button, **Ctrl+Alt+M**, the tray menu or "mute

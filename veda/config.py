@@ -53,6 +53,26 @@ DEFAULTS: dict[str, Any] = {
     "old_files": {"days": 365, "min_mb": 10},
     "duplicates": {"min_mb": 1},
     "api": {"host": "127.0.0.1", "port": 8765},
+    "rag": {
+        "roots": ["~/Documents", "~/Desktop", "~/Downloads"],   # folders VEDA indexes for file search (read-only)
+        "index_file": "rag.db",                  # inside data_dir unless absolute
+        "embed_model": "nomic-embed-text",
+        "embed_batch": 16,
+        "embed_timeout_sec": 120,
+        "chunk_chars": 900,
+        "chunk_overlap": 150,
+        "max_chunks_per_file": 200,              # keyword-searchable passages per file
+        "max_embed_chunks": 40,                  # of those, how many get embeddings (CPU embedding is the slow part)
+        "max_file_mb": 20,
+        "max_pdf_pages": 200,
+        "max_files": 100000,
+        "ocr": True,                             # read text in images (RapidOCR); off = images found by name only
+        "ocr_max_mb": 10,
+        "exclude_names": [],                     # extra file-name patterns to never index, e.g. ["*tax*"]
+        "top_k": 5,
+        "candidates": 40,
+        "min_similarity": 0.55,                 # measured with nomic-embed-text: related 0.6-0.8, unrelated 0.4-0.55
+    },
     "alerts": {"disk_percent": 85, "ram_percent": 85, "cpu_percent": 90, "temp_c": 85, "battery_percent": 15},
     "hud": {
         "interval_sec": 2,
@@ -99,7 +119,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api", "voice", "alerts", "hud")
+             "api", "voice", "rag", "alerts", "hud")
 
 
 class ConfigError(Exception):
@@ -185,6 +205,9 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     junk["downloads_dir"] = expand_path(junk["downloads_dir"], base_dir)
     cfg["scan"]["default_root"] = expand_path(cfg["scan"]["default_root"], base_dir)
     cfg["safety"]["ignore_git_at"] = [expand_path(p, base_dir) for p in cfg["safety"].get("ignore_git_at") or []]
+    rag = cfg["rag"]
+    rag["roots"] = [expand_path(p, base_dir) for p in rag.get("roots") or []]
+    rag["index_file"] = expand_path(rag["index_file"], paths["data_dir"])
     voice = cfg["voice"]
     voice["models_dir"] = expand_path(voice["models_dir"], base_dir)
     cfg["hud"]["dist_dir"] = expand_path(cfg["hud"]["dist_dir"], base_dir)

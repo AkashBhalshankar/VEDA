@@ -56,6 +56,18 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("top_processes", re.compile(
         r"\bprocess(es)?\b|\btask manager\b|\bwhat'?s?\b.*\b(using|eating|hogging)\b.*\b(memory|ram|cpu)\b"
         r"|\b(top|heavy|heaviest) (apps|programs)\b", _I)),
+    ("index_status", re.compile(
+        r"\b(index|indexing)\b.*\b(status|progress|done|finished|ready|how far)\b|\bhow (far|many files)\b.*\bindex",
+        _I)),
+    ("index_files", re.compile(
+        r"^\W*(please\s+)?(re-?)?index\b|\b(update|rebuild|refresh|build|start)\b.*\b(file )?(search )?index\b|"
+        r"\bindex (my|the|all)\b", _I)),
+    # after the PC rules above, so "find what's eating my disk" is still a disk question; before system_health,
+    # so "find the status report" is a file search
+    ("search_files", re.compile(
+        r"^\W*(please\s+)?(can you\s+|could you\s+)?(find|search( for)?|look for|locate|"
+        r"where (is|are|was|did i (put|save|keep|store)))\b(?!\s+out\b)|"
+        r"\bi need (the|my|a)\b.*\b(file|document|pdf)\b", _I)),
     ("system_health", re.compile(
         r"\bhealth\b|\bstatus\b|\bhow\b.*\b(pc|computer|laptop|system|machine)\b"
         r"|\b(cpu|ram|memory|battery|uptime)\b",
@@ -99,6 +111,12 @@ def route(text: str) -> Intent | None:
             days = _DAYS_RE.search(text)
             if days:
                 args["days"] = int(days.group(1))
+        if name == "search_files":
+            args["query"] = text
+        if name == "index_files":
+            path = extract_path(text)
+            if path:
+                args["path"] = path
         if name == "top_processes" and re.search(r"\bcpu\b", text, _I):
             args["sort"] = "cpu"
         if name == "kill_process":

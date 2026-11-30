@@ -60,6 +60,7 @@ def test_missing_router_model_is_only_a_warning(cfg):
 def test_bare_model_name_matches_latest_tag(cfg):
     cfg["ollama"]["brain_model"] = "nomic-embed-text"
     cfg["ollama"]["router_model"] = None
+    cfg["rag"]["embed_model"] = None
     results = doctor.check_models(cfg, ["nomic-embed-text:latest"])
     assert [r.status for r in results] == [OK]
 

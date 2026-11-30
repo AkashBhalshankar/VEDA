@@ -8,12 +8,13 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field, create_model
 
+from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
 from veda.tools import files, health, system
 
@@ -52,8 +53,9 @@ _PATH = (str, None, "folder to scan, e.g. D:\\ (default: home folder)")
 class Registry:
     """Builds the tool set bound to a config and a Safety instance."""
 
-    def __init__(self, cfg: dict, safety: Safety, junk_env: dict | None = None):
+    def __init__(self, cfg: dict, safety: Safety, junk_env: dict | None = None, rag: RagService | None = None):
         self.cfg, self.safety, self.junk_env = cfg, safety, junk_env
+        self.rag = rag or RagService(cfg)
         self.max_files = int(cfg["scan"]["max_files"])
         self.top_n = int(cfg["scan"]["top_n"])
         self.last_proposal: Proposal | None = None
@@ -102,6 +104,13 @@ class Registry:
                  params={"path": _PATH}),
             Tool("find_old_files", "Find large files not modified for a long time.", self.find_old_files,
                  params={"path": _PATH, "days": (int, None, "minimum age in days (default from config)")}),
+            Tool("search_files", "Find files on this PC by meaning, name, content or date, e.g. 'the invoice from "
+                 "March'. Read-only; uses the file index.", self.search_files,
+                 params={"query": (str, ..., "what to look for, in plain words"),
+                         "count": (int, None, "how many results (default 5)")}),
+            Tool("index_files", "Build or update the file search index in the background (read-only).",
+                 self.index_files, params={"path": (str, None, "one folder to index (default: configured folders)")}),
+            Tool("index_status", "Progress and size of the file search index.", self.index_status),
             Tool("system_health", "CPU, RAM, disks, battery and uptime.", self.system_health),
             Tool("temperatures", "CPU/system temperatures if available.", self.temperatures),
             Tool("disk_health", "SMART / disk health status.", self.disk_health),
@@ -164,6 +173,62 @@ class Registry:
         lines = [f"{d['count']} old files ({human_size(d['total_size'])}) untouched for {d['days']}+ days. Top:"]
         lines += [f"  {human_size(f['size']):>9}  {f['age_days']}d  {f['path']}" for f in d["files"][:5]]
         return ToolResult("\n".join(lines), d)
+
+    # ---- file search ----------------------------------------------------------------------------
+
+    def search_files(self, query: str, count: int | None = None) -> ToolResult:
+        stats = self.rag.store.stats()
+        running = self.rag.indexer.status()
+        if stats["files"] + stats["skipped"] + stats["errors"] == 0:
+            if running["running"]:
+                return ToolResult(f"Still building the file index ({running['done']} of {running['total']} files "
+                                  "so far). Ask again in a minute.", {"hits": []})
+            return ToolResult("I haven't indexed your files yet. Say 'index my files' and I'll build the index in "
+                              "the background.", {"hits": []})
+        hits, info = self.rag.searcher.search(query, count)
+        note = f" (Still indexing: {running['done']} of {running['total']} files.)" if running["running"] else ""
+        if not hits:
+            return ToolResult(f"No files matched '{query}'.{note}", {"hits": [], "info": info})
+        folder = Path(hits[0].folder).name or hits[0].folder
+        lines = [f"Best match: {hits[0].name} in {folder}." + note, f"Top {len(hits)}:"]
+        for i, h in enumerate(hits, 1):
+            when = datetime.fromtimestamp(h.mtime).strftime("%d %b %Y") if h.mtime else ""
+            lines.append(f"  {i}. {h.name}  -  {h.folder}  ({when}, {human_size(h.size)})")
+            if h.snippet:
+                lines.append(f'       "{h.snippet}"')
+        if info["relaxed"]:
+            lines.append(f"(Nothing matched the {', '.join(info['relaxed'])} filter, so I ignored it.)")
+        if not info["semantic"]:
+            lines.append("(Keyword search only: the embedding model is not available.)")
+        return ToolResult("\n".join(lines), {"hits": [h.__dict__ for h in hits], "info": info})
+
+    def index_files(self, path: str | None = None) -> ToolResult:
+        roots = None
+        if path:
+            folder = self._root(path)
+            if not folder.is_dir():
+                return ToolResult(f"Not a folder: {folder}")
+            roots = [folder]
+        if not self.rag.indexer.start(roots):
+            return self.index_status()
+        shown = ", ".join(str(r) for r in (roots or self.rag.indexer.roots()))
+        return ToolResult(f"Indexing {shown} in the background. Search works while it runs; ask 'index status' "
+                          "for progress.", self.rag.indexer.status())
+
+    def index_status(self) -> ToolResult:
+        s, p = self.rag.store.stats(), self.rag.indexer.status()
+        if p["running"]:
+            return ToolResult(f"Indexing: {p['done']} of {p['total']} files done; {s['files']} searchable so far.",
+                              {**s, **p})
+        done = f"Index: {s['files']} files searchable ({s['chunks']} passages)"
+        if s["skipped"] or s["errors"]:
+            done += f", {s['skipped']} name-only, {s['errors']} unreadable"
+        if s["unembedded"]:
+            done += f"; {s['unembedded']} passages still need the embedding model"
+        last = (f" Last run: {p['summary']['new']} new, {p['summary']['updated']} updated, "
+                f"{p['summary']['removed']} removed.") if p.get("summary") else ""
+        return ToolResult(done + "." + last if s["files"] else "The file index is empty. Say 'index my files'.",
+                          {**s, **p})
 
     # ---- health / system -----------------------------------------------------------------------
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+import time
 
 from veda import __version__
 from veda.config import ConfigError, load_config
@@ -31,6 +32,11 @@ def build_parser() -> argparse.ArgumentParser:
     voice.add_argument("--file", help="run one turn from an audio file instead of the microphone")
     voice.add_argument("--no-speak", action="store_true", help="show replies without speaking them")
     voice.add_argument("--mic-test", action="store_true", help="record 5 seconds and show what VEDA hears")
+    index = sub.add_parser("index", help="build or update the file search index (read-only)")
+    index.add_argument("path", nargs="?", help="one folder to index (default: rag.roots in veda.yaml)")
+    index.add_argument("--force", action="store_true", help="re-read every file, even unchanged ones")
+    find = sub.add_parser("find", help="search your files in plain words")
+    find.add_argument("query", nargs="+", help="e.g. find the invoice from March")
     return parser
 
 
@@ -114,6 +120,36 @@ def make_assistant(cfg: dict):
     return Assistant(cfg)
 
 
+def run_index(cfg: dict, path: str | None = None, force: bool = False, rag=None, sleep=time.sleep,
+              out=safe_print) -> int:
+    """Build / update the file index in the foreground, printing progress."""
+    from pathlib import Path
+
+    from veda.rag.service import RagService
+
+    rag = rag or RagService(cfg)
+    roots = [Path(path)] if path else None
+    if roots and not roots[0].is_dir():
+        out(f"Not a folder: {path}")
+        return 1
+    out("Indexing " + ", ".join(str(r) for r in (roots or rag.indexer.roots())) + " (read-only; Ctrl+C to stop)...")
+    rag.indexer.start(roots, force=force)
+    last = -1
+    try:
+        while rag.indexer.status()["running"]:
+            st = rag.indexer.status()
+            if st["done"] != last and st["total"]:
+                out(f"  {st['done']} of {st['total']}")
+                last = st["done"]
+            sleep(2)
+    except KeyboardInterrupt:
+        rag.indexer.stop()
+        rag.indexer.wait(30)
+    st = rag.indexer.status()
+    out(f"Error: {st['error']}" if st["error"] else rag.indexer.last_text())
+    return 1 if st["error"] else 0
+
+
 def run_chat(cfg: dict, once: str | None, assistant=None, read=input) -> int:
     """Terminal chat. In --once mode a pending proposal from an earlier run can be approved with 'yes'."""
     from veda.agent.assistant import Session
@@ -189,6 +225,10 @@ def main(argv: list[str] | None = None) -> int:
     setup_logging(cfg)
     if args.command == "chat":
         return run_chat(cfg, args.once)
+    if args.command == "index":
+        return run_index(cfg, args.path, args.force)
+    if args.command == "find":
+        return run_chat(cfg, "find " + " ".join(args.query))
     if args.command == "serve":
         return run_serve(cfg, voice=args.voice)
     if args.command == "voice":

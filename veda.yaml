@@ -99,6 +99,14 @@ voice:
     hi: piper/hi_IN-pratham-medium.onnx
     te: piper/te_IN-maya-medium.onnx
 
+rag:                          # file search ("find the invoice from March")
+  roots: ["~/Documents", "~/Desktop", "~/Downloads"]   # folders VEDA indexes; add more, e.g. "D:/Work" (read-only)
+  embed_model: nomic-embed-text             # via Ollama; without it, keyword search still works
+  ocr: true                                 # read text inside images (RapidOCR)
+  max_file_mb: 20
+  exclude_names: []                         # extra file-name patterns to never index, e.g. ["*tax*"]
+  top_k: 5
+
 alerts:                       # proactive alerts on the HUD
   disk_percent: 85
   ram_percent: 85

@@ -46,7 +46,8 @@ def cfg(tmp_path):
 class FakeOllama:
     """Stands in for http_json: records calls and returns canned replies."""
 
-    def __init__(self, models=("qwen2.5:7b", "qwen2.5:3b"), reply="OK", down=False, gen_error=False):
+    def __init__(self, models=("qwen2.5:7b", "qwen2.5:3b", "nomic-embed-text:latest"), reply="OK", down=False,
+                 gen_error=False):
         self.models, self.reply, self.down, self.gen_error = list(models), reply, down, gen_error
         self.calls = []
 

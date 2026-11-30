@@ -1,5 +1,24 @@
 # AIDLC report - VEDA
 
+## Phase 4 (File intelligence / RAG)
+
+| Phase | Result |
+|---|---|
+| intake | `.aidlc/context/spec.md` (F1 extraction/chunking, F2 incremental index, F3 hybrid search, F4 tools + voice; P1); Phase 3 spec archived as `spec-phase-3.md` |
+| plan | `.aidlc/state/phase-4-plan.json` (T1-T6, done) |
+| build | `veda/rag/{extract,chunk,embed,store,indexer,search,service}.py`, tools `search_files`/`index_files`/`index_status`, router rules, `veda index` / `veda find`, doctor check for the embedding model |
+| unit / integration tests | 353 passed (78 new in `test_rag.py`, 8 real-model in `test_rag_real.py`), coverage 93% (gate 80%) |
+| system test | Real nomic-embed-text: "find the invoice from March" ranks `invoice_march_2024.pdf` first; meaning-only questions ("paper about borrowing money from the bank" -> loan agreement, "my CV" -> resume, "bill for power" -> electricity bill, "what did I buy for coffee" -> OCR'd receipt photo) land in the top 3; an unrelated question returns nothing. Real PC: Downloads/Documents indexed read-only, "find my resume" returns the resume PDF first |
+| heal | UTF-16 "decoded" any even-length bytes -> only with a BOM; unrelated queries returned weak semantic matches -> measured similarities (related 0.6-0.8, unrelated 0.4-0.55) and set `min_similarity` 0.55; CPU embedding is ~1.5 chunks/s -> only the first 40 passages per file get vectors, the rest stay keyword-searchable; build folders (dist, target, ...) and lock files skipped; router: file-search rules placed after the PC rules so "find what's eating my disk" stays a disk question |
+| review | Read-only (tested: file mtimes/sizes unchanged), secrets/hidden/system/build folders and VEDA's own data never indexed, junctions not followed, a missing root (unplugged drive) never wipes its index, FTS queries quote user text (no FTS syntax injection), one background run at a time |
+| audit | covers markers: F1-F4 + P1 in test_rag.py and test_rag_real.py |
+| quality_gate | ruff clean; pip-audit 0 known vulnerabilities (pypdf 7.2.0, python-docx 1.2.0, rapidocr-onnxruntime 1.4.4 added) |
+| deploy | git push + GitHub Actions CI |
+
+Decision (VEDA.md 14.10): vectors live in SQLite (float32 blobs + numpy cosine) next to FTS5 instead of ChromaDB: no extra heavy dependency, atomic incremental updates, one file, keyword search still works if Ollama is down.
+
+Acceptance (VEDA.md Phase 4): "find the invoice from March" returns the right file in the top 3 on a test set - PASS (rank 1 with real embeddings).
+
 ## Phase 3 (HUD and boot screen)
 
 | Phase | Result |
