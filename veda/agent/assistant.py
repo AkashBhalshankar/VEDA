@@ -9,7 +9,7 @@ from typing import Any
 
 from veda.agent.graph import LlmAgent
 from veda.agent.registry import Registry
-from veda.agent.router import route
+from veda.agent.router import is_compound, route
 from veda.auto.macros import macro_name
 from veda.persona import smalltalk
 from veda.safety import Safety
@@ -75,6 +75,9 @@ class Assistant:
     def _handle(self, text: str, session: Session) -> Reply:
         intent = route(text)
         name = intent.name if intent else None
+        tool = self.registry.tools.get(name) if name else None
+        if tool is not None and tool.llm and self.cfg.get("agent", {}).get("code_mode") and is_compound(text):
+            intent, name = None, None  # several requests in one: let Code Mode do all the steps, not just the first
         macros = self.registry.auto.macros
         if macros.recording and name not in self.META and text.strip():
             macros.add(text)  # teach by doing: the step is remembered and also carried out now

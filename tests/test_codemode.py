@@ -145,3 +145,29 @@ def test_agent_uses_code_mode_when_enabled_and_falls_back_when_it_fails(cfg, reg
     assert LlmAgent(cfg, reg, model=plain).run("is there anything I can tidy up?") == "Plain tool answer."
     assert LlmAgent(cfg, reg, model=Scripted(messages=iter([AIMessage(content="Hi!")]))).run("hello there") == "Hi!"
     assert cfg["agent"]["code_timeout_sec"] == 120
+
+
+def test_compound_requests_skip_the_rules_only_in_code_mode(cfg, safety):
+    from veda.agent.assistant import Assistant, Session
+    from veda.agent.router import is_compound
+
+    for text, expected in [
+        ("show me what is using memory and check if there is junk I could clean", True),
+        ("remind me in 10 minutes to stretch and also add stretch to my to-do list", True),
+        ("how much did I spend this week and what is my study streak", True),
+        ("add milk and eggs to my todo list", False), ("what is eating my disk", False),
+        ("remind me to call mom and dad tomorrow at 5", False), ("check disk", False),
+    ]:
+        assert is_compound(text) is expected, text
+
+    class Llm:
+        def run(self, text, history=None):
+            return "llm did both"
+
+    reg = Registry(cfg, safety, junk_env={})
+    a = Assistant(cfg, safety, reg, llm=Llm())
+    text = "show me what is using memory and check if there is junk I could clean"
+    assert a.handle(text, Session()).intent == "find_junk"  # code mode off: the first matching rule answers
+    cfg["agent"]["code_mode"] = True
+    assert a.handle(text, Session()).text == "llm did both"  # on: the model handles both parts
+    assert a.handle("what is eating my disk", Session()).intent == "disk_usage"  # single requests stay instant

@@ -281,6 +281,17 @@ def extract_path(text: str) -> str | None:
     return None
 
 
+_VERBS = re.compile(r"\b(show|check|find|tell|add|remind|clean|open|run|read|search|get|give|see|"
+                    r"what(?: is|'s)|how much|how many)\b", _I)
+_JOIN = re.compile(r"\b(and|then|also|plus|after that|as well)\b|,", _I)
+
+
+def is_compound(text: str) -> bool:
+    """Two requests in one sentence ("show memory use and check for junk"): a rule would answer only the first."""
+    text = text or ""
+    return len(text.split()) >= 7 and bool(_JOIN.search(text)) and len({m.group(1).lower() for m in _VERBS.finditer(text)}) >= 2  # noqa: E501
+
+
 def route(text: str) -> Intent | None:
     """Return the matching intent, or None to hand the text to the LLM."""
     text = (text or "").strip()
