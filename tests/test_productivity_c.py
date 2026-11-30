@@ -613,7 +613,7 @@ def test_schema_upgrades_from_version_3(tmp_path):
             conn.executescript(MIGRATIONS[v])
         conn.execute("PRAGMA user_version = 3")
         conn.commit()
-    assert db.init_db(path) == db.SCHEMA_VERSION == 4
+    assert db.init_db(path) == db.SCHEMA_VERSION == 5
     with closing(db.connect(path)) as conn:
         conn.execute("SELECT id, ts, text, sha FROM clipboard").fetchall()
 

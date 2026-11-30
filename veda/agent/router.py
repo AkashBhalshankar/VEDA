@@ -22,6 +22,13 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b(?!.*\bcheckpoint\b)", _I)),
     ("confirm_again", re.compile(r"\bconfirm again\b|\byes,?\s+really\b|\bi'?m sure\b", _I)),
     ("confirm", re.compile(r"^\W*(yes|yeah|yep|ok(ay)?|sure|go ahead|do it|confirm(ed)?|approve[d]?)\b", _I)),
+    ("history_clear", re.compile(
+        r"\b(clear|delete|erase|forget|wipe)\b.*\b(our |my |the |all )?(conversations?|chats?|chat history|talks)\b|"
+        r"\bforget (what we|everything we) (said|talked)\b", _I)),
+    ("history_recall", re.compile(
+        r"\b(last|previous|earlier|recent)\b.*\b(conversation|chat|talk)\b|\bwhat did (we|i|you)\b.*\b(talk|say|ask|discuss|tell|said)\b|"  # noqa: E501
+        r"\b(conversation|chat) history\b|\bwhat have we (talked|discussed)\b|\bwhat were we (talking|discussing)\b|"
+        r"\bwhat was (my|our) (last|previous)\b", _I)),
     ("voice_switch", re.compile(
         r"^(?!.*\b(note|remind|reminder|recorder|recording|todo|message|memo)\b)(?:.*\b(change|switch|swap|use|set|make|give me|talk|speak|try)\b.*\bvoice\b)|\b(female|male|woman|man|girl|boy) voice\b|"  # noqa: E501
         r"\b(another|different|other|new) voice\b|\bwhat voices\b|\bvoices (do you|can you)\b|"
@@ -369,7 +376,7 @@ def route(text: str) -> Intent | None:
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
-                    "macro_delete", "persona_switch", "ui_show", "open_app", "desktop", "voice_switch", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
+                    "macro_delete", "persona_switch", "ui_show", "open_app", "desktop", "voice_switch", "history_recall", "study_topic_add", "study_topic_remove", "study_switch"):  # noqa: E501
             args["text"] = text
         if name == "web_search":
             args["query"] = text

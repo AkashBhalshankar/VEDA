@@ -59,7 +59,8 @@ const PANELS = {
     { name: "weekly-1.md", title: "VEDA weekly report", kind: "weekly", path: "D:\\w", when: "2026-11-30T18:00", kb: 1 }],
     index: { files: 120, chunks: 900, running: true, done: 5, total: 10, last_indexed: null },
     research: { running: true, topic: "solar panels", stage: "reading pages", sources: 6 } },
-  activity: { recent: [{ id: 1, ts: "2026-11-30 10:00", tool: "trash", label: "junk cleanup", status: "applied" },
+  activity: { conversation: [{ id: 5, ts: "2026-11-30 18:40", you: "use a female voice", veda: "Okay, this is Jenny, a British woman." }],
+    recent: [{ id: 1, ts: "2026-11-30 10:00", tool: "trash", label: "junk cleanup", status: "applied" },
     { id: 2, ts: "2026-11-30 11:00", tool: "task", label: "commit", status: "undone" }], pending: [] },
   control: { persona: "buddy", muted: false, voice: "idle", telegram: "The Telegram bot is running for your chat.",
     modes: [{ name: "study", active: false, does: ["start a 25-minute focus timer"] }, { name: "night", active: true, does: ["mute my microphone"] }],
@@ -323,6 +324,7 @@ describe("the other screens", () => {
     hud({ post });
     fireEvent.click(screen.getByTestId("nav-activity"));
     expect(await screen.findByText("junk cleanup")).toBeTruthy();
+    expect(within(screen.getByTestId("conversation")).getByText("use a female voice")).toBeTruthy();
     expect(within(screen.getByTestId("history")).getByText("undone")).toBeTruthy();
     fireEvent.click(screen.getByText("Undo last action"));
     expect(await screen.findByText("Restored 900 files.")).toBeTruthy();

@@ -117,6 +117,7 @@ DEFAULTS: dict[str, Any] = {
         "gaming": {"close": ["onedrive", "teams", "spotify"], "say": "Gaming mode is on."},
     },
     "plugins": {"enabled": True, "dir": "plugins"},
+    "history": {"enabled": True, "keep_days": 90},  # your talks with VEDA, kept on this PC
     "study": {"plan_file": "study_plan.json", "plans_dir": "study_plans"},  # your plan; extra plans go in plans_dir
     "telegram": {
         "enabled": False,         # create a bot with @BotFather (free), then fill token and chat_id

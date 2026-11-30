@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, create_model
 from veda.auto.actions import AutoActions
 from veda.dev.actions import DevActions
 from veda.fun import Fun
+from veda.history import History
 from veda.productivity.actions import Productivity
 from veda.productivity.study import StudyActions, StudyPlan, StudyTopics
 from veda.rag.service import RagService
@@ -108,6 +109,7 @@ class Registry:
         self.auto = AutoActions(cfg, safety, self.prod)
         study_cfg = cfg.get("study") or {}
         self.voice_ctl = None
+        self.history = History(cfg)
         self.study_plan = StudyPlan(study_cfg.get("plan_file"), topics=StudyTopics(cfg["paths"]["db_file"]),
                                     plans_dir=study_cfg.get("plans_dir"), db_path=cfg["paths"]["db_file"])
         self.study = StudyActions(self.study_plan, focus=lambda minutes: self.prod.focus("start", minutes)[0])
@@ -518,6 +520,9 @@ class Registry:
             ("desktop", "Control the desktop: Camera video and photos, media keys, "
              "volume, minimize/maximize/close windows, screenshots, click a button by name, type text.",
              lambda text: desktop.run(text), {"text": txt}, "read"),
+            ("history_recall", "What you and VEDA talked about: the last conversation, yesterday, or a topic.",
+             lambda text: self.history.recall(text), {"text": txt}, "read"),
+            ("history_clear", "Forget the saved conversation history.", lambda: self.history.forget(), {}, "read"),
             ("voice_switch", "Change VEDA's speaking voice (female, male, or a name) or list the voices.",
              lambda text: self.voice_switch(text), {"text": txt}, "read"),
             ("study_today", "Today's study plan: what to study and when.", self.study_today, {}, "read"),

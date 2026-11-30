@@ -22,6 +22,17 @@ export default function Activity({ load, bump, onUndo }) {
         )}
         <div className="mt-3"><button className="btn" onClick={onUndo}>Undo last action</button></div>
       </Panel>
+      <Panel title="Our conversations" right="newest first - say 'forget our conversations' to clear" testId="conversation">
+        {!data.conversation || data.conversation.length === 0 ? <Empty>No saved conversations yet. Ask "what was my last conversation?" any time.</Empty> : (
+          <ul className="space-y-2.5 text-sm">{data.conversation.map((c) => (
+            <li key={c.id} className="border-t border-[rgb(var(--glow)/.12)] pt-2">
+              <span className="num text-xs text-dim">{c.ts}</span>
+              <div><span className="label mr-2">You</span>{c.you}</div>
+              <div className="text-dim"><span className="label mr-2">VEDA</span>{c.veda}</div>
+            </li>
+          ))}</ul>
+        )}
+      </Panel>
     </div>
   );
 }

@@ -82,6 +82,7 @@ class Assistant:
         reply = self._handle(text, session, on_sentence)
         self._show_screen(reply)
         session.history = (session.history + [(text, reply.text)])[-20:]
+        self.registry.history.add(text, reply.text, reply.intent)
         log.info("chat intent=%s pending=%s", reply.intent, session.pending)
         return reply
 

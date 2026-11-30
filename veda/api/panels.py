@@ -39,7 +39,8 @@ SCREEN_FOR = {
     "index_files": "files", "index_status": "files", "routine_weekly": "files", "read_page": "files",
     "web_search": "files", "undo": "activity", "modes_list": "control", "mode_switch": "control",
     "mode_off": "control", "routines_status": "control", "routine_set": "control", "plugins_list": "control",
-    "persona_switch": "control", "voice_switch": "control", "telegram_status": "control",
+    "persona_switch": "control", "voice_switch": "control",
+    "history_recall": "activity", "telegram_status": "control",
 }
 _SCREEN_WORDS = {
     "home": r"home|main|overview|dashboard|start",
@@ -239,7 +240,10 @@ class Panels:
                     pass
                 rows.append({"id": r["id"], "ts": r["ts"][:16].replace("T", " "), "tool": r["tool"], "label": str(label)[:90],  # noqa: E501
                              "status": r["status"]})
-        return {"recent": rows, "pending": _safe(self._pending, [])}
+        talk = _safe(lambda: [{"id": r["id"], "ts": r["ts"][:16].replace("T", " "), "you": r["user_text"][:140],
+                               "veda": r["reply"].splitlines()[0][:200] if r["reply"] else ""}
+                              for r in reversed(self.reg.history.recent(12))], [])
+        return {"recent": rows, "pending": _safe(self._pending, []), "conversation": talk}
 
     # ---- control ------------------------------------------------------------------------------------------
 

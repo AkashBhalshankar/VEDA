@@ -1,6 +1,6 @@
 """SQLite schema (VEDA.md section 11). To change it: bump SCHEMA_VERSION and add a step to MIGRATIONS."""
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 MIGRATIONS = {
     1: """
@@ -57,10 +57,16 @@ MIGRATIONS = {
         id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, text TEXT NOT NULL, sha TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_clipboard_sha ON clipboard(sha);
     """,
+    5: """
+    CREATE TABLE IF NOT EXISTS conversation (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, user_text TEXT NOT NULL, reply TEXT NOT NULL,
+        intent TEXT);
+    CREATE INDEX IF NOT EXISTS idx_conversation_ts ON conversation(ts);
+    """,
 }
 
 TABLES = (
     "settings", "action_log", "notes", "todos", "reminders", "expenses", "jobs", "projects", "health_history",
     "focus_sessions", "journal", "prep_goals", "prep_topics", "prep_log",
-    "clipboard",
+    "clipboard", "conversation",
 )
