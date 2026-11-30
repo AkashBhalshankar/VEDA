@@ -86,7 +86,7 @@ def build_graph(cfg: dict, registry: Registry, model: Any = None, only: list[str
 
         oc = cfg["ollama"]
         model = ChatOllama(model=oc["brain_model"], base_url=oc["host"], temperature=0, num_predict=256,
-                           keep_alive=oc.get("keep_alive", "30m"),
+                           keep_alive=oc.get("keep_alive", "30m"), num_thread=oc.get("num_thread") or None,
                            client_kwargs={"timeout": float(oc.get("timeout_sec", 180))})
     tools = _as_langchain_tools(registry, only)
     bound = model.bind_tools(tools)
@@ -126,7 +126,7 @@ class LlmAgent:
             oc = self.cfg["ollama"]
             self._chat = ChatOllama(model=oc.get("chat_model") or oc["router_model"], base_url=oc["host"],
                                     temperature=temperature(self.cfg), num_predict=int(oc.get("chat_tokens", 120)),
-                                    keep_alive=oc.get("keep_alive", "30m"),
+                                    keep_alive=oc.get("keep_alive", "30m"), num_thread=oc.get("num_thread") or None,
                                     client_kwargs={"timeout": float(oc.get("timeout_sec", 180))})
         return self._chat
 
@@ -140,7 +140,7 @@ class LlmAgent:
 
         oc = self.cfg["ollama"]
         model = ChatOllama(model=oc["brain_model"], base_url=oc["host"], temperature=0, num_predict=350,
-                           keep_alive=oc.get("keep_alive", "30m"),
+                           keep_alive=oc.get("keep_alive", "30m"), num_thread=oc.get("num_thread") or None,
                            client_kwargs={"timeout": float(oc.get("timeout_sec", 180))})
         return self._text(model.invoke([SystemMessage(system), HumanMessage(user)]).content)
 

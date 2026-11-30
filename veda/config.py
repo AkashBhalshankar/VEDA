@@ -31,6 +31,7 @@ DEFAULTS: dict[str, Any] = {
         "timeout_sec": 180,
         "chat_model": "qwen2.5:3b",   # plain conversation (no tools): about twice as fast as the brain model
         "chat_tokens": 120,           # longest spoken chat reply, in tokens
+        "num_thread": 0,              # 0 = automatic; the physical core count is ~8% faster
         "keep_alive": "30m",      # how long the brain model stays in memory after a question (a reload takes minutes)
     },
     "disk": {"min_free_gb": 10, "critical_free_gb": 2},

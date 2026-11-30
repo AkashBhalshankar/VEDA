@@ -10,7 +10,8 @@ import urllib.request
 def chat(cfg: dict, system: str, user: str, num_predict: int = 250, post=None) -> str | None:
     host = cfg["ollama"]["host"].rstrip("/")
     body = {"model": cfg["ollama"]["brain_model"], "stream": False, "keep_alive": cfg["ollama"].get("keep_alive", "30m"),  # noqa: E501
-            "options": {"num_predict": num_predict, "temperature": 0.2, "num_ctx": 4096},
+            "options": {"num_predict": num_predict, "temperature": 0.2, "num_ctx": 4096,
+                        **({"num_thread": cfg["ollama"]["num_thread"]} if cfg["ollama"].get("num_thread") else {})},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     try:
         if post is not None:
