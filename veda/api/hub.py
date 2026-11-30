@@ -113,6 +113,9 @@ class VoiceService:
                 import keyboard
 
                 self.is_pressed = keyboard.is_pressed
+            from veda.voice.mic import set_input_level
+
+            set_input_level(self.pipeline.opts.get("mic_level"))
             if self.pipeline.opts.get("start_muted"):
                 self.hub.set_muted(True)
             if (self.pipeline.opts.get("wake") or {}).get("enabled"):

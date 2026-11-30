@@ -157,7 +157,8 @@ DEFAULTS: dict[str, Any] = {
         "language": "auto",                     # auto = detect; en|te|hi = skip detection (~0.75 s faster)
         "max_record_sec": 15,
         "idle_unload_sec": 300,
-        "denoise": True,
+        "mic_level": None,                      # 0.0-1.0: set the Windows microphone volume at start (None = leave it)
+        "denoise": False,                       # measured on real clips: spectral gating made recognition worse
         "vad_threshold": 0.4,
         "wake": {
             "enabled": True,

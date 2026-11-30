@@ -29,10 +29,11 @@ class FakeWhisper:
 
     def __init__(self, name, detect="en", probs=None, text="what's eating my disk", logprob=-0.3, no_speech=0.05):
         self.name, self.detect, self.probs = name, detect, probs
-        self.text, self.logprob, self.no_speech, self.calls = text, logprob, no_speech, []
+        self.text, self.logprob, self.no_speech, self.calls, self.kw = text, logprob, no_speech, [], []
 
     def transcribe(self, audio, language=None, **kw):
         self.calls.append(language)
+        self.kw.append(kw)
         info = NS(language=self.detect, language_probability=0.9, all_language_probs=self.probs)
         seg = NS(text=" " + self.text, avg_logprob=self.logprob, no_speech_prob=self.no_speech)
         return iter([seg] if self.text else []), info
@@ -764,3 +765,20 @@ def test_command_after_the_wake_word_is_heard_again_with_the_accurate_model(cfg)
     stt2 = stt_models(cfg, {"whisper/small": FakeWhisper("small", text="x"),
                             "whisper/base": FakeWhisper("base", text="hey veda open camera")})
     assert WakeDetector(stt2, ["hey veda"]).detect(np.zeros(SR)).command == "open camera"
+
+
+def test_short_commands_get_a_wide_search_and_the_hint_but_long_speech_does_not(cfg):
+    cfg["voice"]["language"] = "en"
+    base = FakeWhisper("base")
+    stt = stt_with(cfg, base)
+    stt.transcribe(np.zeros(SR * 3))
+    stt.transcribe(np.zeros(SR * 12))
+    short, long_ = base.kw
+    assert short["beam_size"] == 5 and short.get("initial_prompt")
+    assert long_["beam_size"] == 1 and "initial_prompt" not in long_  # the hint makes Whisper repeat over long speech
+
+
+def test_mic_level_is_optional_and_never_crashes():
+    from veda.voice.mic import set_input_level
+
+    assert set_input_level(None) is None

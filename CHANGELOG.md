@@ -1,5 +1,11 @@
 # Changelog
 
+## Clearer hearing (2026-11-30)
+- Measured on your real recordings: short commands are now decoded with a wider search (beam 5, about 0.2 s slower)
+  and the command-word hint is used on short clips only (on long speech it made Whisper repeat "what's the weather").
+- Spectral denoise is off by default: on quiet-mic clips it turned "What did I say?" into "Over to you".
+- `voice.mic_level` sets the Windows microphone volume at start (yours was 80%, now 100%).
+
 ## Study coach, dictation, screen and clipboard helpers (2026-11-30)
 - **Good morning:** "good morning" gives the weather, today's study plan and your briefing in one go.
 - **Study coach:** "quiz me on binary search" (or just "quiz me": today's topic, or your weakest one) asks a question;

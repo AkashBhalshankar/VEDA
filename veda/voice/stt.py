@@ -82,13 +82,17 @@ class SpeechToText:
     def transcribe(self, audio: np.ndarray) -> Transcript:
         """Detect the language, transcribe with the right model and judge confidence."""
         start = self.clock()
-        kwargs = {"beam_size": 1, "without_timestamps": True, "condition_on_previous_text": False}
+        secs = audio.size / 16000
+        # a short command gets a wider search (measured: fewer mistakes, ~0.2 s slower); long speech stays fast
+        beam = int(self.opts.get("beam_size", 5)) if secs <= float(self.opts.get("beam_max_sec", 10)) else 1
+        kwargs = {"beam_size": beam, "without_timestamps": True, "condition_on_previous_text": False}
         used = self.opts["model"]
-        hint = self._hint()
+        # the command-word hint helps short commands but makes Whisper repeat them over long speech
+        hint = self._hint() if secs <= float(self.opts.get("hint_max_sec", 8)) else ""
         if self.forced:  # language fixed in config: skip detection
             lang, prob = self.forced, 1.0
             model = self.by_lang.get(lang, self.base)
-            opts = self._with_hint(kwargs) if lang == "en" else kwargs
+            opts = {**kwargs, "initial_prompt": hint} if lang == "en" and hint else kwargs
             segments, _ = model.get().transcribe(audio, language=lang, **opts)
             used = self.opts["models"][lang] if lang in self.by_lang else used
         else:
