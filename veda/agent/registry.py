@@ -20,12 +20,42 @@ from veda.fun import Fun
 from veda.productivity.actions import Productivity
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
-from veda.tools import files, health, system
+from veda.tools import apps, files, health, system
 from veda.tools.organize import plan_moves
 from veda.web.actions import WebActions
 
 log = logging.getLogger("veda.registry")
 MB = 1024**2
+
+
+def say_place(path: str) -> str:
+    """A path as a person says it: "your Downloads folder on the C drive", not "C colon backslash Users..."."""
+    p = Path(path)
+    drive = p.drive[:1].upper()
+    parent = p.parent
+    names = {"Downloads": "your Downloads folder", "Documents": "your Documents folder", "Desktop": "your Desktop",
+             "Videos": "your Videos folder", "Pictures": "your Pictures folder"}
+    where = names.get(parent.name) or (f"the {parent.name} folder" if parent.name else "the main folder")
+    return f"{where} on the {drive} drive" if drive else where
+
+
+def say_kind(path: str) -> str:
+    ext = Path(path).suffix.lower().lstrip(".")
+    if ext in ("crdownload", "part", "tmp"):
+        return "unfinished download"
+    return {"mp4": "video", "mkv": "video", "avi": "video", "iso": "disk image", "zip": "zip file", "exe": "installer",
+            "msi": "installer", "pdf": "PDF", "bin": "data file"}.get(ext, f"{ext} file" if ext else "file")
+
+
+def say_biggest(items: list[dict], root: str) -> str:
+    """One or two spoken sentences about the biggest files; the full list stays on screen."""
+    top = items[0]
+    first = (f"The biggest file is a {say_kind(top['path'])} of {human_size(top['size'])}, "
+             f"in {say_place(top['path'])}.")
+    if len(items) > 1:
+        nxt = items[1]
+        first += f" Next is a {say_kind(nxt['path'])} of {human_size(nxt['size'])}."
+    return first + " The full list is on screen."
 
 
 @dataclass
@@ -227,6 +257,8 @@ class Registry:
         lines += [f"  {i}. {human_size(f['size']):>9}  {f['name']}" for i, f in enumerate(d["folders"][:5], 1)]
         lines.append("Biggest files:")
         lines += [f"  {i}. {human_size(f['size']):>9}  {f['path']}" for i, f in enumerate(d["files"][:5], 1)]
+        if d["files"]:
+            d["spoken"] = f"{say_biggest(d['files'], d['root'])} The drive has {human_size(drive['free'])} free."
         if d["truncated"]:
             lines.append(f"(stopped after {d['scanned']} files; raise scan.max_files for a full scan)")
         return ToolResult("\n".join(lines), d)
@@ -235,6 +267,8 @@ class Registry:
         d = files.largest_files(self._root(path), count or self.top_n, self.max_files)
         lines = [f"Largest files in {d['root']}:"]
         lines += [f"  {i}. {human_size(f['size']):>9}  {f['path']}" for i, f in enumerate(d["files"], 1)]
+        if d["files"]:
+            d["spoken"] = say_biggest(d["files"], d["root"])
         return ToolResult("\n".join(lines) if d["files"] else f"No files found in {d['root']}.", d)
 
     def find_junk(self) -> ToolResult:
@@ -473,6 +507,8 @@ class Registry:
             ("plugins_list", "List installed plugins.", a.plugins_list, {}, "read"),
             ("ui_show", "Show a screen on the HUD (home, system, my day, dev, files, activity, control).",
              lambda text: self.show_screen(text), {"text": txt}, "read"),
+            ("open_app", "Open a program: camera, Notepad, calculator, Paint, File Explorer, Settings, browser.",
+             lambda text: apps.open_app(text, self.cfg.get("apps")), {"text": txt}, "read"),
             ("fun_joke", "Tell a joke.", lambda: (self.fun.joke(), None), {}, "read"),
             ("fun_wisdom", "Share a word of wisdom.", lambda: (self.fun.wisdom(), None), {}, "read"),
             ("fun_motivate", "Give a pep talk.", lambda: (self.fun.motivate(), None), {}, "read"),

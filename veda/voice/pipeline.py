@@ -176,7 +176,8 @@ class VoicePipeline:
         if said:  # already spoken while it was being written
             spoken, first_audio = " ".join(said), first["t"]
         else:
-            summary = spoken_summary(reply.text, int(self.opts.get("max_spoken_chars", 300)))
+            said_as = reply.data.get("spoken") if isinstance(reply.data, dict) else None
+            summary = said_as or spoken_summary(reply.text, int(self.opts.get("max_spoken_chars", 300)))
             is_tool_answer = reply.intent and reply.intent not in NON_TOOL
             if lang == "en" and is_tool_answer and summary:  # "Certainly, sir." before a tool answer
                 summary = (persona.ack(self.cfg, len(session.history)) + " " + summary).strip()

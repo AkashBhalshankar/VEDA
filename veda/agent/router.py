@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from veda.tools import apps
 from veda.tools import convert as conv
 
 
@@ -20,6 +21,8 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("undo", re.compile(r"^\W*(please\s+)?(undo|revert|restore)\b(?!.*\bcheckpoint\b)", _I)),
     ("confirm_again", re.compile(r"\bconfirm again\b|\byes,?\s+really\b|\bi'?m sure\b", _I)),
     ("confirm", re.compile(r"^\W*(yes|yeah|yep|ok(ay)?|sure|go ahead|do it|confirm(ed)?|approve[d]?)\b", _I)),
+    ("open_app", re.compile(
+        r"^(?!.*\bproject\b).*\b(open|launch|start|run|bring up|fire up|turn on|switch on)\b.*" + apps.APP_RE, _I)),
     ("smalltalk:greeting", re.compile(
         r"^\W*(hi|hello|hey|hai|yo|namaste|namaskaram|good (morning|afternoon|evening))\W*(there|veda)?\W*$", _I)),
     ("smalltalk:how_are_you", re.compile(
@@ -333,7 +336,7 @@ def route(text: str) -> Intent | None:
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
         if name in ("research", "read_page", "routine_set", "mode_switch", "macro_record", "macro_run",
-                    "macro_delete", "persona_switch", "ui_show"):
+                    "macro_delete", "persona_switch", "ui_show", "open_app"):
             args["text"] = text
         if name == "web_search":
             args["query"] = text
