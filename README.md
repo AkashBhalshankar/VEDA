@@ -77,6 +77,14 @@ Say or type: "remind me at 5 pm to call the bank", "remind me every weekday at 8
 for 45 minutes", "mark calculus as learned", "how is my preparation going", "what should I study next". Also:
 "spent 200 on lunch", "how much did I spend this month", "journal: ...", "read my journal".
 
+## Web and research
+
+- "search the web for best laptops under 50000", "summarize https://...", "research solid state batteries",
+  "startup ideas for college students in India". Research runs in the background and saves a cited markdown report
+  with the gaps flagged in `reports/` ("show my reports").
+- Works without Docker or an account (DuckDuckGo). Optional: your own SearXNG or a Brave key in `veda.yaml` (`web:`).
+  Set `web.enabled: false` to keep VEDA completely offline.
+
 ## Dev mode
 "Add project D:\code\myapp", "run the tests", "make a checkpoint", "restore the checkpoint", "commit my changes",
 "push my changes" (two yeses), "explain this error", "what did I do yesterday", "generate a README", "list my

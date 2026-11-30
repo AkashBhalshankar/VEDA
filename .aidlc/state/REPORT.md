@@ -1,5 +1,18 @@
 # AIDLC report - VEDA
 
+## Phase 5 (Web and research mode)
+
+| Phase | Result |
+|---|---|
+| intake | VEDA.md Phase 5: `web_search`, page fetch/clean, research pipeline with cited reports; done when a startup-idea prompt saves a markdown report with >= 8 distinct sources and flagged gaps. Deviation: DuckDuckGo is the default backend (Docker is not installed and C: is nearly full); SearXNG and Brave stay optional |
+| build | `veda/web/{search,fetch,research,actions,llm}.py`, 6 tools, router rules, `web:` config section, deps ddgs/trafilatura/httpx |
+| unit / integration tests | 786 Python total (+25 in `test_web.py`, all offline with fakes), 19 UI; coverage 94% |
+| system test | Real run, "startup ideas for college students in India using AI": 14 pages from 14 different sites, 6 gaps flagged, saved report, 356 s on the CPU-only laptop with the local 7B model; live search through the router |
+| heal | DuckDuckGo region `wt-wt` resolved to a non-existent host -> `us-en`; long queries returned nothing -> retried shorter with pauses; model repeated citations, wrote citation-only bullets and echoed the idea template -> bullets rebuilt, clutter dropped; topic kept a leading "for" |
+| review | fetch refuses non-http(s), localhost, LAN, link-local/metadata addresses, also after each redirect; size/time limits; web text only reaches the model as numbered excerpts with an instruction to ignore embedded instructions and no tools; every citation is checked against real excerpts and unsupported figures are flagged; `web.enabled: false` keeps it offline; search words leave the PC (documented) |
+| quality_gate | ruff clean; new dependencies ddgs, trafilatura |
+| deploy | git push + GitHub Actions CI |
+
 ## Phase 7 (Dev mode)
 
 | Phase | Result |

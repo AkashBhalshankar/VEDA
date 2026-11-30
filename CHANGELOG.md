@@ -1,5 +1,24 @@
 # Changelog
 
+## Phase 5 - Web and research mode (2026-11-30)
+- "Search the web for ...", "google ...", "latest news on ..." give the top results with links. "Summarize <link>"
+  reads one page and gives a few cited bullet points.
+- "Research <topic>" and "startup ideas for/in <area>" run a background job: 6-7 sub-questions, a web search for each,
+  up to 14 real pages read (one per site), then a markdown report in `reports/` with Key takeaways, one section per
+  question, an idea shortlist (startup mode), **Gaps and cautions** and numbered **Sources**. "Research status",
+  "stop the research" and "show my reports" work any time; VEDA tells you when the report is saved.
+- Honesty checks: the local model only sees numbered excerpts of fetched pages; a bullet without a real source
+  number is dropped, and a number that the cited page does not contain is marked "figure not found in the cited
+  page". The report also flags thin evidence (single source), pages that could not be read, fewer than 8 different
+  sites, and a missing language model (then it quotes the pages).
+- Search backends (`web.backend: auto`): your own SearXNG (`web.searxng_url`), Brave (free key), then DuckDuckGo
+  (no key). **No Docker is needed**: DuckDuckGo works out of the box (plan deviation: the plan's Docker SearXNG is
+  optional because Docker is not installed and C: is nearly full). Page text is cleaned with trafilatura; PDFs are
+  read too. JavaScript-only pages are reported as unreadable (no Playwright, to keep the install small).
+- Safety: only public http(s) pages are fetched (localhost, LAN addresses and cloud-metadata addresses are refused,
+  also after redirects); size and time limits; web text is treated as data, never as instructions.
+  `web.enabled: false` keeps VEDA fully offline. Search words are sent to the search engine.
+
 ## Phase 7 - Dev mode (2026-11-30)
 - Projects: "add project D:\code\myapp" (stack detected: Python, Node, Java, Rust, Go, .NET and common libraries),
   "switch to project X" / "open X in VS Code", "remember that X uses SQLite", "what do you know about X".

@@ -78,6 +78,25 @@ DEFAULTS: dict[str, Any] = {
         "test_cmd": {},           # per project, e.g. {"VEDA": ["python", "-m", "pytest", "-q"]}
         "assistant": {"enabled": False, "command": ["claude", "-p"], "timeout_min": 15},
     },
+    "web": {
+        "enabled": True,          # false = VEDA never touches the internet for search or research
+        "backend": "auto",        # auto = your SearXNG, then Brave, then DuckDuckGo | duckduckgo | searxng | brave
+        "searxng_url": "",        # e.g. http://localhost:8888 (needs JSON output enabled) - optional, no Docker needed
+        "brave_api_key": "",      # optional free-tier key (or env BRAVE_API_KEY): used before DuckDuckGo
+        "region": "us-en",          # DuckDuckGo region (in-en for India-focused results)
+        "max_results": 8,
+        "timeout_sec": 12,
+        "max_download_mb": 3,
+        "user_agent": "",
+        "research": {
+            "max_sources": 14,    # pages read per report (one page per site)
+            "min_sources": 8,     # below this many different sites the report flags a gap
+            "fetch_workers": 4,
+            "max_minutes": 20,
+            "use_model": True,    # false = the report quotes the pages instead of summarizing them
+            "home_country": "India",  # added to funding / market searches for startup research
+        },
+    },
     "clipboard": {
         "enabled": True,          # remember copied text locally ("what did I copy?"); turn off to stop recording
         "keep_days": 7,
@@ -135,7 +154,7 @@ DEFAULTS: dict[str, Any] = {
 }
 
 _SECTIONS = ("paths", "logging", "ollama", "disk", "hotkeys", "safety", "scan", "junk", "old_files", "duplicates",
-             "api", "voice", "rag", "clipboard", "organizer", "dev", "alerts", "hud")
+             "api", "voice", "rag", "clipboard", "organizer", "dev", "web", "alerts", "hud")
 
 
 class ConfigError(Exception):

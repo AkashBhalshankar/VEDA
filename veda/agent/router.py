@@ -46,6 +46,22 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("set_reminder", re.compile(
         r"\bremind me\b|\bset (a |an |the )?(reminder|alarm|timer)\b|\bwake me up\b|^\W*(timer|reminder)\b|"
         r"\bstart (a |the )?timer\b", _I)),
+    # web and research (before file search, so "search the web for X" and "research X" are not file lookups)
+    ("research_stop", re.compile(r"\b(stop|cancel|abort|end)\b.*\b(research|the report)\b", _I)),
+    ("research_reports", re.compile(
+        r"\b(show|list|open|where (is|are))\b.*\b(research )?reports?\b|\bmy (research )?reports\b", _I)),
+    ("research_status", re.compile(
+        r"\bresearch\b.*\b(status|progress|done|ready|finished)\b|\b(is|how'?s) (the|my) (research|report)\b", _I)),
+    ("research", re.compile(
+        r"^\W*(please\s+|can you\s+|could you\s+)*(do |run |start |give me |find me |prepare |write )?(a |an |some )?"
+        r"(deep[- ]dive |market |detailed |quick )?(research|investigate|ground ?work)\b|"
+        r"\b(startup|business|side hustle|saas|app) ideas?\b.*\b(for|in|about|around|on)\b|"
+        r"^\W*(give me|suggest|find me|brainstorm|what are)\b.*\b(startup|business) ideas?\b|"
+        r"\bmarket research\b|\bdeep dive (on|into)\b", _I)),
+    ("read_page", re.compile(r"https?://\S+", _I)),
+    ("web_search", re.compile(
+        r"\b(search|google|look ?up|find)\b.*\b(the )?(web|internet|online|google)\b|^\W*google\b|"
+        r"^\W*(web search|search online)\b|\blatest news (on|about)\b|\bwhat'?s the latest (news )?(on|about)\b", _I)),
     # developer mode
     ("dev_restore", re.compile(r"\b(restore|revert|roll ?back|go back to|undo)\b.*\bcheckpoint\b", _I)),
     ("dev_checkpoint", re.compile(
@@ -251,6 +267,10 @@ def route(text: str) -> Intent | None:
             args["text"] = text
         if name == "delete_expense":
             args["id"] = int(re.search(r"(\d+)", text).group(1))
+        if name in ("research", "read_page"):
+            args["text"] = text
+        if name == "web_search":
+            args["query"] = text
         if name in ("set_reminder", "add_note", "add_todo", "search_files"):
             args["text" if name != "search_files" else "query"] = text
         if name == "cancel_reminder":

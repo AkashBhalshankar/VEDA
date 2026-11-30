@@ -20,6 +20,7 @@ from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
 from veda.tools import files, health, system
 from veda.tools.organize import plan_moves
+from veda.web.actions import WebActions
 
 log = logging.getLogger("veda.registry")
 MB = 1024**2
@@ -70,6 +71,7 @@ class Registry:
         self.prod = productivity or Productivity(cfg)
         self.dev = DevActions(cfg, safety, get_clipboard=lambda: self.prod._backend().get_text())
         self.dev.on_model_change = lambda: self.on_model_change and self.on_model_change()
+        self.web = WebActions(cfg)
         self.on_model_change = None  # the assistant resets its language model here after a model switch
         self.max_files = int(cfg["scan"]["max_files"])
         self.top_n = int(cfg["scan"]["top_n"])
@@ -188,6 +190,15 @@ class Registry:
             Tool("vault_info", "Explain how passwords are kept safe (they are never handled in chat or voice).",
                  self.vault_info),
             *self._dev_tools(),
+            Tool("web_search", "Search the internet (only when the user asks to search the web / google / look something "  # noqa: E501
+                 "up online).", self.web_search, params={"query": (str, ..., "what to search for")}),
+            Tool("read_page", "Read a web page from a link and summarize it.", self.read_page,
+                 params={"text": (str, ..., "the request containing the https link")}),
+            Tool("research", "Research a topic on the web in the background and save a cited report (also for "
+                 "startup ideas).", self.research, params={"text": (str, ..., "the topic or request")}),
+            Tool("research_status", "Progress of the research job.", self.research_status),
+            Tool("research_stop", "Stop the running research job.", self.research_stop, llm=False),
+            Tool("research_reports", "List saved research reports.", self.research_reports, llm=False),
             Tool("system_health", "CPU, RAM, disks, battery and uptime.", self.system_health),
             Tool("temperatures", "CPU/system temperatures if available.", self.temperatures),
             Tool("disk_health", "SMART / disk health status.", self.disk_health),
@@ -432,6 +443,26 @@ class Registry:
                           "the language model. Use the encrypted vault in a terminal: 'python -m veda vault init' "
                           "once, then 'vault add <name>' and 'vault get <name>' (it copies the secret to your "
                           "clipboard for 20 seconds). You type the passphrase there; it is never stored.")
+
+    # ---- web and research -------------------------------------------------------------------------
+
+    def web_search(self, query: str) -> ToolResult:
+        return ToolResult(*self.web.web_search(query))
+
+    def read_page(self, text: str) -> ToolResult:
+        return ToolResult(*self.web.read_page(text))
+
+    def research(self, text: str) -> ToolResult:
+        return ToolResult(*self.web.research(text))
+
+    def research_status(self) -> ToolResult:
+        return ToolResult(*self.web.research_status())
+
+    def research_stop(self) -> ToolResult:
+        return ToolResult(*self.web.research_stop())
+
+    def research_reports(self) -> ToolResult:
+        return ToolResult(*self.web.research_reports())
 
     # ---- developer mode -------------------------------------------------------------------------
 

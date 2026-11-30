@@ -115,6 +115,18 @@ dev:                          # developer mode: "run the tests", "commit my chan
     command: ["claude", "-p"]
     timeout_min: 15
 
+web:                          # "search the web for ...", "summarize <link>", "research <topic>", "startup ideas in ..."
+  enabled: true               # false = nothing here ever goes online (the rest of VEDA is offline anyway)
+  backend: auto               # auto = your SearXNG (if set), then Brave (if a key is set), then DuckDuckGo (no key, no Docker)
+  searxng_url: ""             # optional, e.g. http://localhost:8888
+  brave_api_key: ""           # optional free-tier key; or set env BRAVE_API_KEY
+  research:
+    max_sources: 14
+    min_sources: 8            # fewer different sites than this = the report says so
+    max_minutes: 20
+    use_model: true           # false = quote the pages instead of summarizing with the local model
+    home_country: India       # added to funding / market searches in startup research
+
 clipboard:                    # "what did I copy?" (text only, kept locally for a few days)
   enabled: true               # false = nothing is recorded
   keep_days: 7
