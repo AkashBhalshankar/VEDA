@@ -214,6 +214,14 @@ class WakeDetector:
     def __init__(self, stt: Any, phrases: list[str]):
         self.stt, self.phrases = stt, phrases
 
+    def _refine(self, speech: np.ndarray, quick: str) -> str:
+        """The wake check uses a light model; the command itself is heard again with the accurate one (if configured)."""  # noqa: E501
+        if not getattr(self.stt, "refine_command", False) or getattr(self.stt, "fast", None) is getattr(self.stt, "base", 0):  # noqa: E501
+            return quick
+        better = self.stt.transcribe(speech)
+        found, text = split_wake(better.text, self.phrases + ["hey veda", "rey veda"])
+        return text.strip() if found and text.strip() else quick
+
     def detect(self, speech: np.ndarray) -> Wake:
         heard = self.stt.transcribe_as(speech, "en")  # one cheap pass; also turns Telugu into rough English
         woken, rest = split_wake(heard.text, self.phrases)
@@ -224,7 +232,7 @@ class WakeDetector:
             return Wake(True, heard=heard.text)
         lang = self.stt.detect_language(speech)
         if lang == "en":
-            return Wake(True, rest, "en", heard.text)
+            return Wake(True, self._refine(speech, rest), "en", heard.text)
         native = self.stt.transcribe(speech)  # proper Telugu/Hindi transcript for translation
         found, native_rest = split_wake(native.text, self.phrases + ["hey veda", "rey veda"])
         return Wake(True, native_rest if found else native.text, native.language, heard.text)

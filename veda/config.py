@@ -179,6 +179,8 @@ DEFAULTS: dict[str, Any] = {
                 "kokoro_voice": "heart", "kokoro_speed": 1.0},
         "stt": {
             "model": "whisper/base",            # detects language + transcribes English
+            "wake_model": None,                 # a lighter model for the "Hey Veda" check, e.g. whisper/base
+            "refine_command": False,            # true = hear the command again with the accurate model after the wake word  # noqa: E501
             "models": {"te": "whisper/telugu-small-ct2", "hi": "whisper/small"},
             "compute_type": "int8",
             "cpu_threads": 0,                   # 0 = all cores

@@ -723,3 +723,44 @@ def test_switching_between_kokoro_and_piper_voices(cfg, tmp_path):
     assert sp.switch("use a male voice")[1] == {"voice": "adam"} and sp.kokoro_voice == "am_adam"
     assert sp.switch("use the emma voice")[1] == {"voice": "emma"} and sp.kokoro_voice == "bf_emma"
     assert sp.switch("use the ryan voice")[1] == {"voice": "ryan"} and sp.engine == "piper"
+
+
+# ---- a light model for the wake check, the accurate one for what you ask ----------------------------------------
+
+
+def stt_models(cfg, models):
+    return SpeechToText(cfg, factory=lambda path: next(m for k, m in models.items() if path.replace("\\", "/").endswith(k)))  # noqa: E501
+
+
+def test_wake_check_uses_the_light_model_and_commands_use_the_accurate_one(cfg):
+    cfg["voice"]["stt"].update({"model": "whisper/small", "wake_model": "whisper/base"})
+    cfg["voice"]["language"] = "en"
+    light = FakeWhisper("base", text="Hey Veda open camera")
+    accurate = FakeWhisper("small", text="Hey Veda, open the camera.")
+    stt = stt_models(cfg, {"whisper/small": accurate, "whisper/base": light})
+    assert stt.transcribe_as(np.zeros(SR), "en").text == "Hey Veda open camera" and light.calls == ["en"]
+    assert accurate.calls == []  # the wake pass never touches the heavy model
+    assert stt.transcribe(np.zeros(SR)).text == "Hey Veda, open the camera." and accurate.calls == ["en"]
+    stt.release_idle(0)
+    assert not stt.base.loaded and not stt.fast.loaded
+
+
+def test_default_config_uses_one_model_for_everything(cfg):
+    base = FakeWhisper("base")
+    stt = stt_with(cfg, base)
+    assert stt.fast is stt.base and stt.refine_command is False
+
+
+def test_command_after_the_wake_word_is_heard_again_with_the_accurate_model(cfg):
+    from veda.voice.wake import WakeDetector
+    cfg["voice"]["stt"].update({"model": "whisper/small", "wake_model": "whisper/base", "refine_command": True})
+    cfg["voice"]["language"] = "en"
+    light = FakeWhisper("base", text="hey veda open camera recall myself")
+    accurate = FakeWhisper("small", text="Hey Veda, open camera and record myself.")
+    stt = stt_models(cfg, {"whisper/small": accurate, "whisper/base": light})
+    wake = WakeDetector(stt, ["hey veda"]).detect(np.zeros(SR))
+    assert wake.woken and wake.command == "open camera and record myself" and wake.heard.startswith("hey veda open")
+    cfg["voice"]["stt"]["refine_command"] = False
+    stt2 = stt_models(cfg, {"whisper/small": FakeWhisper("small", text="x"),
+                            "whisper/base": FakeWhisper("base", text="hey veda open camera")})
+    assert WakeDetector(stt2, ["hey veda"]).detect(np.zeros(SR)).command == "open camera"

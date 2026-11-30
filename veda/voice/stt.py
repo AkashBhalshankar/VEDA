@@ -66,6 +66,14 @@ class SpeechToText:
         load = factory or whisper_factory(models_dir, self.opts["compute_type"], int(self.opts["cpu_threads"]))
         base = model_path(models_dir, self.opts["model"])
         self.base = Lazy(f"whisper {self.opts['model']}", lambda: load(base), clock)
+        wake_name = self.opts.get("wake_model") or self.opts["model"]  # a lighter model can do the "Hey Veda" check
+        if wake_name == self.opts["model"]:
+            self.fast = self.base
+        else:
+            wake_path = model_path(models_dir, wake_name)
+            self.fast = Lazy(f"whisper {wake_name}", lambda: load(wake_path), clock)
+        self.fast_name = wake_name
+        self.refine_command = bool(self.opts.get("refine_command", False))
         self.by_lang = {}
         for lang, name in (self.opts.get("models") or {}).items():
             path = model_path(models_dir, name)
@@ -121,23 +129,23 @@ class SpeechToText:
         """One fast pass with the base model in a fixed language (used to check for the wake phrase)."""
         start = self.clock()
         extra = self._with_hint({}) if language == "en" else {}
-        segments, _ = self.base.get().transcribe(audio, language=language, beam_size=1, without_timestamps=True,
+        segments, _ = self.fast.get().transcribe(audio, language=language, beam_size=1, without_timestamps=True,
                                                  condition_on_previous_text=False, **extra)
         segs = list(segments)
         text = self._unecho(" ".join(s.text.strip() for s in segs).strip(), self._hint())
         avg = float(np.mean([s.avg_logprob for s in segs])) if segs else -10.0
         no_speech = float(max((s.no_speech_prob for s in segs), default=1.0))
-        return Transcript(text, language, 1.0, avg, no_speech, self.opts["model"], bool(text),
+        return Transcript(text, language, 1.0, avg, no_speech, self.fast_name, bool(text),
                           self.clock() - start)
 
     def detect_language(self, audio: np.ndarray) -> str:
         """Most likely allowed language (forced language from config wins)."""
         if self.forced:
             return self.forced
-        lang, _prob, probs = self.base.get().detect_language(audio)
+        lang, _prob, probs = self.fast.get().detect_language(audio)
         best = max(self.languages, key=lambda code: dict(probs).get(code, 0.0))
         return best
 
     def release_idle(self, idle_sec: float) -> None:
-        for lazy in [self.base, *self.by_lang.values()]:
+        for lazy in {id(x): x for x in [self.base, self.fast, *self.by_lang.values()]}.values():
             lazy.release_if_idle(idle_sec)
