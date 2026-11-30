@@ -61,7 +61,8 @@ def _range(*args: int) -> range:
 
 
 SAFE_BUILTINS: dict[str, Any] = {
-    "len": len, "chr": chr, "sum": sum, "min": min, "max": max, "sorted": sorted, "range": _range, "enumerate": enumerate,
+    "len": len, "chr": chr, "sum": sum, "min": min,
+    "max": max, "sorted": sorted, "range": _range, "enumerate": enumerate,
     "zip": zip, "str": str, "int": int, "float": float, "round": round, "abs": abs, "list": list, "dict": dict,
     "set": set, "tuple": tuple, "bool": bool, "any": any, "all": all, "reversed": reversed,
     "True": True, "False": False, "None": None,
