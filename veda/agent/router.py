@@ -35,6 +35,33 @@ _RULES: list[tuple[str, re.Pattern]] = [
         r"^\W*(bye|good ?bye|see you|good night|that'?s all|thanks?,? that'?s all|go to sleep|sleep now|"
         r"stop listening)\b(\W+veda)?\W*$", _I)),
     ("smalltalk:feeling", re.compile(r"\bi'?m (so |very |really )?(tired|bored|sad|stressed|exhausted|sleepy)\b", _I)),
+    # reminders, notes, to-dos, focus timer: before "cancel", so "cancel reminder 3" / "stop the pomodoro" work
+    ("snooze_reminder", re.compile(r"\bsnooze\b|\bremind me again\b", _I)),
+    ("cancel_reminder", re.compile(r"\b(cancel|delete|remove|clear|forget)\b.*\b(reminders?|alarms?)\b", _I)),
+    ("list_reminders", re.compile(
+        r"\b(what|show|list|any|read|tell)\b.*\b(reminders?|alarms?)\b|\bmy (reminders|alarms)\b|"
+        r"\bwhat do i have to remember\b", _I)),
+    ("set_reminder", re.compile(
+        r"\bremind me\b|\bset (a |an |the )?(reminder|alarm|timer)\b|\bwake me up\b|^\W*(timer|reminder)\b|"
+        r"\bstart (a |the )?timer\b", _I)),
+    ("delete_note", re.compile(r"\b(delete|remove)\b.*\bnote\b\s*#?\d+", _I)),
+    ("find_notes", re.compile(
+        r"\b(show|list|find|search|read|get|open)\b.*\bnotes?\b|\bmy notes\b|\bwhat (are|were) my notes\b|"
+        r"\bwhat did i (note|write)( down)?\b", _I)),
+    ("add_note", re.compile(
+        r"^\W*(please\s+)?((take|make|add|write|jot)( down)?( a| me a)? note|note( down)?\b\s*(that|:)|"
+        r"write down|jot down|remember that)\b", _I)),
+    ("delete_todo", re.compile(r"\b(delete|remove|drop)\b.*\b(to-?do|task)\b", _I)),
+    ("finish_todo", re.compile(
+        r"\bmark\b.*\b(done|complete[d]?|finished)\b|\b(tick|check|cross) off\b|"
+        r"\bi('ve| have)? (finished|completed)\b|\b(finish|complete) (the )?(to-?do|task)\b", _I)),
+    ("add_todo", re.compile(
+        r"^\W*(please\s+)?(add|put|create)\b.*\b(to-?do|to do|task|tasks)\b|^\W*(to-?do|task)\b\s*[:,-]", _I)),
+    ("list_todos", re.compile(
+        r"\b(what'?s|what is|show|list|read|tell)\b.*\b(to-?do|tasks|to do list)\b|\bmy (to-?do|tasks|to do)( list)?\b|"
+        r"\bwhat do i (need|have) to do\b", _I)),
+    ("focus_timer", re.compile(
+        r"\bpomodoro\b|\bfocus (session|timer|mode|time)\b|\b(start|begin)\b.*\bfocus\b|\bwork timer\b", _I)),
     ("cancel", re.compile(r"^\W*(no|nope|cancel|stop|don'?t|never\s?mind|abort)\b", _I)),
     ("clean_junk", re.compile(
         r"\b(clean|clear|delete|remove|empty|free up)\b.*\b(junk|jump|chunk|june|temp|temporary|cache|space)\b",
@@ -111,8 +138,35 @@ def route(text: str) -> Intent | None:
             days = _DAYS_RE.search(text)
             if days:
                 args["days"] = int(days.group(1))
-        if name == "search_files":
-            args["query"] = text
+        if name in ("set_reminder", "add_note", "add_todo", "search_files"):
+            args["text" if name != "search_files" else "query"] = text
+        if name == "cancel_reminder":
+            args["target"] = re.sub(r"^\W*(please\s+)?(cancel|delete|remove|clear|forget)\b|\b(the|my|a)\b|"
+                                    r"\b(reminders?|alarms?|about|for)\b", " ", text, flags=_I)
+            args["target"] = re.sub(r"\s+", " ", args["target"]).strip(" ,.?!")
+        if name == "snooze_reminder":
+            m2 = re.search(r"\b(\d+)\s*(min|minute)", text, _I)
+            if m2:
+                args["minutes"] = int(m2.group(1))
+        if name == "find_notes":
+            m2 = re.search(r"\b(about|on|for|regarding|mentioning|with)\b\s+(?P<q>.+?)\W*$", text, _I)
+            if m2:
+                args["query"] = m2.group("q")
+        if name == "delete_note":
+            args["id"] = int(re.search(r"(\d+)", text).group(1))
+        if name in ("finish_todo", "delete_todo"):
+            args["target"] = re.sub(r"^\W*(please\s+)?(mark|tick|check|cross|delete|remove|drop|finish|complete)\b|"
+                                    r"\bi('ve| have)? (finished|completed)\b|\b(off|as|the|my|a|to-?do|task|"
+                                    r"done|complete[d]?|finished|from|list|number)\b", " ", text,
+                                    flags=_I).strip(" ,.?!")
+        if name == "focus_timer":
+            if re.search(r"\b(stop|cancel|end|quit|abort)\b", text, _I):
+                args["action"] = "stop"
+            elif re.search(r"\b(status|left|remaining|how (much|long))\b", text, _I):
+                args["action"] = "status"
+            m2 = re.search(r"\b(\d+)\s*(min|minute)", text, _I)
+            if m2:
+                args["minutes"] = int(m2.group(1))
         if name == "index_files":
             path = extract_path(text)
             if path:

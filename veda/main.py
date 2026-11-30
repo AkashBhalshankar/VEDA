@@ -188,6 +188,21 @@ def build_server(cfg: dict, voice: bool, assistant=None, voice_deps: dict | None
         speaker = pipeline.speaker
         service = VoiceService(hub, pipeline, Session(), cfg["hotkeys"]["push_to_talk"], **(voice_deps or {}))
     app = create_app(assistant, hub=hub, speaker=speaker)
+    from veda.api.hub import Notifier
+    from veda.productivity.scheduler import Scheduler
+
+    prod = assistant.registry.prod
+    box = {"speaker": speaker}
+
+    def speak(text: str) -> None:  # the voice pipeline's speaker, or one created on first use
+        if box["speaker"] is None:
+            from veda.voice.audio import Player
+            from veda.voice.tts import Speaker
+
+            box["speaker"] = Speaker(cfg, Player())
+        box["speaker"].speak(text, "en")
+
+    app.state.scheduler = Scheduler(prod.reminders, prod.pomodoro, Notifier(hub, cfg, prod, speak))
     return app, service
 
 
@@ -201,6 +216,7 @@ def run_serve(cfg: dict, voice: bool = False) -> int:
     app, service = build_server(cfg, voice)
     if service:
         service.start()
+    app.state.scheduler.start()
     safe_print(f"VEDA HUD: http://127.0.0.1:{port}/hud/   chat: http://127.0.0.1:{port}/  (Ctrl+C to stop)")
     if service:
         safe_print(f"Voice: hold {cfg['hotkeys']['push_to_talk']} and speak.")

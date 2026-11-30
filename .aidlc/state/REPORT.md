@@ -1,5 +1,20 @@
 # AIDLC report - VEDA
 
+## Phase 6 slice A (Reminders, notes, to-dos, focus timer)
+
+| Phase | Result |
+|---|---|
+| intake | `.aidlc/context/spec.md` (F1 times, F2 reminders/notes/to-dos, F3 focus timer, F4 delivery; P1); Phase 4 spec archived as `spec-phase-4.md` |
+| plan | slice A of Phase 6 (B: expenses/journal/jobs, C: clipboard/vault/converters/organizer follow) |
+| build | `veda/productivity/{timeparse,store,pomodoro,scheduler,actions}.py`, 12 tools, router rules, `Notifier` + scheduler in the server, HUD banner, briefing lines, schema v2 |
+| unit / integration tests | 448 passed (95 new in `test_productivity.py`), UI 19 passed, coverage 94% |
+| system test | Live server: "remind me in 1 minute to test the reminder" fired on time (closed in the DB), to-do/note/pomodoro by chat API |
+| heal | live test found the word "reminder" stripped from the message ("test the") -> prefixes only removed where they act as commands; a past weekday time ("Monday at 9" on Monday 10:00) now means next week; router order (add-to-do before list-to-do, productivity before "cancel") |
+| review | all data local; reminders are plain text in SQLite; delivery failures are logged and never stop the scheduler; downtime does not replay missed repeats |
+| audit | covers markers: F1-F4 + P1 in test_productivity.py |
+| quality_gate | ruff clean; no new dependencies |
+| deploy | git push + GitHub Actions CI |
+
 ## Phase 4 (File intelligence / RAG)
 
 | Phase | Result |

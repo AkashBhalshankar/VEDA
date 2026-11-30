@@ -96,6 +96,16 @@ class HudService:
                  f"{len(m['alerts'])} alert{'s' if len(m['alerts']) != 1 else ''}" if m["alerts"] else "No alerts",
                  f"{new_files} new file{'s' if new_files != 1 else ''} in Downloads today",
                  f"Up {hours // 24} days {hours % 24} h" if hours >= 24 else f"Up {hours} h"]
+        from veda.productivity.actions import Productivity
+
+        try:
+            mine = Productivity(self.cfg).summary()
+            if mine["reminders_today"]:
+                lines.append(f"{mine['reminders_today']} reminder{'s' if mine['reminders_today'] != 1 else ''} today")
+            if mine["todos_open"]:
+                lines.append(f"{mine['todos_open']} open to-do{'s' if mine['todos_open'] != 1 else ''}")
+        except Exception as exc:  # the briefing must still load without them
+            log.info("briefing: reminders/to-dos unavailable: %s", exc)
         return {"greeting": greeting(self.cfg.get("user_name", ""), now), "score": m["score"],
                 "alerts": len(m["alerts"]), "new_downloads": new_files, "lines": lines}
 

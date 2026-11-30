@@ -37,6 +37,25 @@ function fakeConnect() {
 
 const briefing = () => Promise.resolve({ greeting: "Good evening, Akash.", lines: ["Health score 75/100", "1 alert"] });
 
+describe("HUD reminders", () => {
+  it("shows a reminder banner with snooze and dismiss, and clears it after a while", async () => {
+    const live = fakeConnect();
+    const post = vi.fn(() => Promise.resolve({ reply: "Snoozed for 10 minutes.", session_id: "s" }));
+    render(<Hud connect={live.connect} post={post} loadBriefing={briefing} />);
+    expect(screen.queryByTestId("notice")).toBeNull();
+    live.send({ type: "reminder", text: "call the bank", id: 7 });
+    expect(screen.getByTestId("notice").textContent).toContain("call the bank");
+    fireEvent.click(screen.getByText("Snooze 10 min"));
+    expect(post).toHaveBeenCalledWith("/chat", expect.objectContaining({ message: "snooze for 10 minutes" }));
+    expect(screen.queryByTestId("notice")).toBeNull();
+    live.send({ type: "focus", text: "Break over. Back to focus." });
+    expect(screen.getByTestId("notice").textContent).toContain("Focus");
+    expect(screen.queryByText("Snooze 10 min")).toBeNull();  // only reminders can be snoozed
+    fireEvent.click(screen.getByText("Dismiss"));
+    expect(screen.queryByTestId("notice")).toBeNull();
+  });
+});
+
 describe("HUD mute button", () => {
   it("works in the real app, where no post function is passed in (uses fetch with the CSRF header)", async () => {
     const live = fakeConnect();

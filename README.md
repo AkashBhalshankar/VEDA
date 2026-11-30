@@ -67,6 +67,11 @@ python -m veda serve --voice                 # or just the backend: HUD at http:
   lacks (installing it puts ~3 GB on C:). The Tauri shell (`ui/src-tauri`) is kept and compiled in CI; to use
   it, install the Windows SDK and run `cd ui; npx tauri build --no-bundle` from PowerShell.
 
+## Reminders, notes, to-dos, focus timer
+Say or type: "remind me at 5 pm to call the bank", "remind me every weekday at 8 to stretch", "set a timer for
+10 minutes", "take a note: parked on level 2", "add buy milk to my to-do list", "what's on my to-do list",
+"mark buy milk as done", "start a pomodoro". Reminders pop up on the HUD and are spoken while VEDA is running.
+
 ## Find your files
 ```powershell
 ollama pull nomic-embed-text                  # once (~270 MB, stored where your Ollama models are)

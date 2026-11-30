@@ -87,7 +87,7 @@ export function useChat(post = postJson) {
 
 export default function Hud({ connect, post = postJson, loadBriefing }) {
   const chat = useChat(post);
-  const { metrics, voice, connected, heard, muted } = useLive(chat.voiceTurn, connect);
+  const { metrics, voice, connected, heard, muted, notice, dismissNotice } = useLive(chat.voiceTurn, connect);
   const toggleMute = () => post("/voice/mute", { muted: !muted }).catch(() => {});
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || "light");
   const toggleTheme = () => {
@@ -131,6 +131,19 @@ export default function Hud({ connect, post = postJson, loadBriefing }) {
           {theme === "dark" ? "Light" : "Dark"}
         </button>
       </header>
+      {notice && (
+        <div className="mx-4 sm:mx-6 mb-2 flex flex-wrap items-center gap-3 rounded-lg bg-teal-100 px-3 py-2 text-sm text-teal-900 dark:bg-teal-900/40 dark:text-teal-100"
+          role="alert" data-testid="notice">
+          <span className="font-semibold">{notice.kind === "reminder" ? "Reminder" : "Focus"}</span>
+          <span className="flex-1">{notice.text}</span>
+          {notice.kind === "reminder" && (
+            <button className="rounded-full bg-white/70 px-3 py-0.5 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700"
+              onClick={() => { chat.send("snooze for 10 minutes"); dismissNotice(); }}>Snooze 10 min</button>
+          )}
+          <button className="rounded-full bg-white/70 px-3 py-0.5 hover:bg-white dark:bg-slate-800 dark:hover:bg-slate-700"
+            onClick={dismissNotice}>Dismiss</button>
+        </div>
+      )}
       {!connected && (
         <div className="mx-4 sm:mx-6 mb-2 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/40 dark:text-amber-200" role="status">
           {metrics ? "Backend offline - retrying..." : "Connecting to VEDA..."}

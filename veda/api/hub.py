@@ -51,6 +51,26 @@ class Hub:
         return self.set_muted(not self.muted)
 
 
+class Notifier:
+    """Delivers reminders and focus-timer messages: an event for the HUD and (optionally) a spoken line."""
+
+    def __init__(self, hub: Hub, cfg: dict, productivity: Any, speak: Any = None):
+        self.hub, self.cfg, self.prod, self.speak = hub, cfg, productivity, speak
+
+    def __call__(self, kind: str, text: str, data: dict) -> None:
+        from veda import persona
+
+        self.hub.publish({"type": kind, "text": text, **data})
+        if kind == "reminder" and data.get("id") is not None:
+            self.prod.last_reminder_id = data["id"]
+        if self.speak is not None and self.cfg["voice"].get("speak", True):
+            line = (persona.line(self.cfg, "reminder") + text) if kind == "reminder" else text
+            try:
+                self.speak(line)
+            except Exception:  # no audio device / voice model: the HUD still shows it
+                log.exception("could not speak %s", kind)
+
+
 class VoiceService:
     """Runs the push-to-talk loop inside the server and reports to the HUD through the hub."""
 

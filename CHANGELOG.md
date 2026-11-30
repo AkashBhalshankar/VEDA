@@ -1,5 +1,19 @@
 # Changelog
 
+## Phase 6, slice A - Reminders, notes, to-dos, focus timer (2026-11-30)
+- "Remind me at 5 pm to call the bank", "in 20 minutes", "tomorrow at 9", "every Monday at 8", "set a timer for
+  10 minutes", "wake me up at 7". Plain-English times (`veda/productivity/timeparse.py`); a bare "at 5" means
+  the next 5 o'clock; a date without a time means 9 AM (and VEDA says so); past times are refused.
+- Reminders fire from a scheduler inside the server: HUD banner with Snooze 10 min / Dismiss, and spoken in
+  character ("Excuse me, sir. A reminder: ..."). Repeating reminders (daily, weekdays, weekly, monthly) move on,
+  and a laptop that was off for days gets one late reminder, not a pile. "Snooze for 15 minutes" works by voice.
+- Notes ("take a note: ...", "show notes about wifi", #tags), to-dos ("add buy milk to my to-do list", due dates
+  like "by Friday", "mark buy milk as done", asks which one when several match), Pomodoro / focus timer ("start a
+  pomodoro", "start a 50 minute focus session", "how much time is left") with a nudge at each work/break switch.
+- The briefing card now mentions today's reminders and open to-dos.
+- Database schema v2 (automatic upgrade): `reminders.repeat`, `focus_sessions`.
+- Reminders only fire while VEDA is running (start it with the tray app or `veda serve`).
+
 ## Phase 4 - File intelligence (2026-11-30)
 - Ask in plain words: "find the invoice from March", "where is my resume", "search my files for the loan
   agreement". Answers come from a local, read-only index; typed or spoken, no LLM needed.

@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, create_model
 
+from veda.productivity.actions import Productivity
 from veda.rag.service import RagService
 from veda.safety import Proposal, Safety, human_size
 from veda.tools import files, health, system
@@ -53,9 +54,11 @@ _PATH = (str, None, "folder to scan, e.g. D:\\ (default: home folder)")
 class Registry:
     """Builds the tool set bound to a config and a Safety instance."""
 
-    def __init__(self, cfg: dict, safety: Safety, junk_env: dict | None = None, rag: RagService | None = None):
+    def __init__(self, cfg: dict, safety: Safety, junk_env: dict | None = None, rag: RagService | None = None,
+                 productivity: Productivity | None = None):
         self.cfg, self.safety, self.junk_env = cfg, safety, junk_env
         self.rag = rag or RagService(cfg)
+        self.prod = productivity or Productivity(cfg)
         self.max_files = int(cfg["scan"]["max_files"])
         self.top_n = int(cfg["scan"]["top_n"])
         self.last_proposal: Proposal | None = None
@@ -111,6 +114,29 @@ class Registry:
             Tool("index_files", "Build or update the file search index in the background (read-only).",
                  self.index_files, params={"path": (str, None, "one folder to index (default: configured folders)")}),
             Tool("index_status", "Progress and size of the file search index.", self.index_status),
+            Tool("set_reminder", "Set a reminder or timer; the time is in the text, e.g. 'remind me at 5 pm to call "
+                 "the bank', 'in 20 minutes', 'every Monday at 9'.", self.set_reminder,
+                 params={"text": (str, ..., "the full request including the time")}),
+            Tool("list_reminders", "Upcoming reminders.", self.list_reminders),
+            Tool("cancel_reminder", "Cancel a reminder by number or words.", self.cancel_reminder,
+                 params={"target": (str, ..., "reminder number or words from it")}),
+            Tool("snooze_reminder", "Snooze the reminder that just went off.", self.snooze_reminder,
+                 params={"minutes": (int, None, "minutes (default 10)")}),
+            Tool("add_note", "Save a note.", self.add_note, params={"text": (str, ..., "the note")}),
+            Tool("find_notes", "Show or search saved notes.", self.find_notes,
+                 params={"query": (str, None, "words to look for (omit for the latest notes)")}),
+            Tool("delete_note", "Delete a note by number.", self.delete_note,
+                 params={"id": (int, ..., "note number")}),
+            Tool("add_todo", "Add an item to the to-do list (a due date in the text is understood).",
+                 self.add_todo, params={"text": (str, ..., "the task")}),
+            Tool("list_todos", "Show open to-do items.", self.list_todos),
+            Tool("finish_todo", "Mark a to-do done, by number or words.", self.finish_todo,
+                 params={"target": (str, ..., "to-do number or words from it")}),
+            Tool("delete_todo", "Remove a to-do, by number or words.", self.delete_todo,
+                 params={"target": (str, ..., "to-do number or words from it")}),
+            Tool("focus_timer", "Pomodoro focus timer: start, stop or status.", self.focus_timer,
+                 params={"action": (str, None, "'start' (default), 'stop' or 'status'"),
+                         "minutes": (int, None, "length of a work block (default 25)")}),
             Tool("system_health", "CPU, RAM, disks, battery and uptime.", self.system_health),
             Tool("temperatures", "CPU/system temperatures if available.", self.temperatures),
             Tool("disk_health", "SMART / disk health status.", self.disk_health),
@@ -229,6 +255,44 @@ class Registry:
                 f"{p['summary']['removed']} removed.") if p.get("summary") else ""
         return ToolResult(done + "." + last if s["files"] else "The file index is empty. Say 'index my files'.",
                           {**s, **p})
+
+    # ---- reminders, notes, to-dos, focus timer ---------------------------------------------------
+
+    def set_reminder(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.set_reminder(text))
+
+    def list_reminders(self) -> ToolResult:
+        return ToolResult(*self.prod.list_reminders())
+
+    def cancel_reminder(self, target: str) -> ToolResult:
+        return ToolResult(*self.prod.cancel_reminder(target))
+
+    def snooze_reminder(self, minutes: int | None = None) -> ToolResult:
+        return ToolResult(*self.prod.snooze(minutes))
+
+    def add_note(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.add_note(text))
+
+    def find_notes(self, query: str | None = None) -> ToolResult:
+        return ToolResult(*self.prod.find_notes(query))
+
+    def delete_note(self, id: int) -> ToolResult:  # noqa: A002 - the tool parameter is called "id"
+        return ToolResult(*self.prod.delete_note(id))
+
+    def add_todo(self, text: str) -> ToolResult:
+        return ToolResult(*self.prod.add_todo(text))
+
+    def list_todos(self) -> ToolResult:
+        return ToolResult(*self.prod.list_todos())
+
+    def finish_todo(self, target: str) -> ToolResult:
+        return ToolResult(*self.prod.finish_todo(target))
+
+    def delete_todo(self, target: str) -> ToolResult:
+        return ToolResult(*self.prod.delete_todo(target))
+
+    def focus_timer(self, action: str | None = None, minutes: int | None = None) -> ToolResult:
+        return ToolResult(*self.prod.focus(action, minutes))
 
     # ---- health / system -----------------------------------------------------------------------
 
