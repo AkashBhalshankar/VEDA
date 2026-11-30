@@ -602,7 +602,8 @@ def test_dotenv_keeps_secrets_out_of_veda_yaml(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text('# secrets\nVEDA_TELEGRAM_TOKEN="12:abc"\nexport BRAVE_API_KEY = key1\nEMPTY=\n'
                                    'bad line\nALREADY=file\n', encoding="utf-8")
     for k in ("VEDA_TELEGRAM_TOKEN", "BRAVE_API_KEY", "EMPTY"):
-        monkeypatch.delenv(k, raising=False)
+        monkeypatch.setenv(k, "x")  # registers the clean-up, so nothing leaks into other tests
+        monkeypatch.delenv(k)
     monkeypatch.setenv("ALREADY", "real")  # a real environment variable wins
     assert sorted(load_dotenv(tmp_path)) == ["BRAVE_API_KEY", "VEDA_TELEGRAM_TOKEN"]
     import os

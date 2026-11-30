@@ -258,9 +258,10 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
     An explicitly named file (argument or $VEDA_CONFIG) must exist; the default ./veda.yaml is optional.
     Extra keys added: `config_file` (Path or None) and `config_found` (bool).
     """
-    load_dotenv(Path.cwd())
-    if path and Path(path).parent.is_dir():
-        load_dotenv(Path(path).resolve().parent)
+    if not os.environ.get("VEDA_NO_DOTENV"):  # tests set this so your real secrets never leak into them
+        load_dotenv(Path.cwd())
+        if path and Path(path).parent.is_dir():
+            load_dotenv(Path(path).resolve().parent)
     explicit = bool(path) or bool(os.environ.get(CONFIG_ENV, "").strip())
     file = find_config_file(path)
     found = file.is_file()

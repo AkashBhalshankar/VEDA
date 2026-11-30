@@ -20,6 +20,9 @@ def clean_env(monkeypatch, tmp_path):
     """Never read the real veda.yaml or env overrides during tests."""
     monkeypatch.delenv("VEDA_CONFIG", raising=False)
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    monkeypatch.setenv("VEDA_NO_DOTENV", "1")
+    for secret in ("VEDA_TELEGRAM_TOKEN", "BRAVE_API_KEY"):
+        monkeypatch.delenv(secret, raising=False)
     monkeypatch.chdir(tmp_path)
     yield
     logger = logging.getLogger("veda")
