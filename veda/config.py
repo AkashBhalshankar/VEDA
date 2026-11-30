@@ -83,6 +83,7 @@ DEFAULTS: dict[str, Any] = {
         "backend": "auto",        # auto = your SearXNG, then Brave, then DuckDuckGo | duckduckgo | searxng | brave
         "searxng_url": "",        # e.g. http://localhost:8888 (needs JSON output enabled) - optional, no Docker needed
         "brave_api_key": "",      # optional free-tier key (or env BRAVE_API_KEY): used before DuckDuckGo
+        "free_engines": ["auto", "google", "yandex", "bing", "yahoo", "mojeek", "brave"],  # free, tried in order
         "region": "us-en",          # DuckDuckGo region (in-en for India-focused results)
         "max_results": 8,
         "timeout_sec": 12,

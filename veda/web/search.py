@@ -18,6 +18,9 @@ LOW_VALUE = ("pinterest.", "facebook.", "instagram.", "tiktok.", "youtube.", "yo
              "reddit.com/r/", "quora.com", "linkedin.com/posts", "linkedin.com/pulse", "amazon.", "flipkart.")
 
 
+FREE_ENGINES = ["auto", "google", "yandex", "bing", "yahoo", "mojeek", "brave"]  # tried in this order
+
+
 class SearchError(Exception):
     """No search backend could answer (offline, blocked or rate limited)."""
 
@@ -124,8 +127,20 @@ class WebSearch:
     def _ddg(self, query: str, n: int) -> list[Result]:
         from ddgs import DDGS
 
-        rows = DDGS(timeout=int(self.timeout)).text(query, max_results=n, region=self.opts.get("region", "us-en"))
-        return [Result(r.get("title", ""), r.get("href", ""), r.get("body", ""), "duckduckgo") for r in rows or []]
+        last: Exception | None = None
+        for engine in self.opts.get("free_engines") or FREE_ENGINES:  # no key needed; one engine often fails alone
+            try:
+                rows = DDGS(timeout=int(self.timeout)).text(
+                    query, max_results=n, region=self.opts.get("region", "us-en"), backend=engine)
+            except Exception as exc:  # "No results found", rate limit, timeout
+                last = exc
+                continue
+            if rows:
+                return [Result(r.get("title", ""), r.get("href", ""), r.get("body", ""), f"free:{engine}")
+                        for r in rows]
+        if last:
+            raise last
+        return []
 
     def _searxng(self, query: str, n: int) -> list[Result]:
         base = str(self.opts.get("searxng_url", "")).rstrip("/")

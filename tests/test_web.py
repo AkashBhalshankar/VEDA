@@ -423,3 +423,29 @@ def test_check_bullets_cleans_citation_clutter_and_template_echo():
            "- [4]\n- Name: who pays, why now, first step [4]\n- Short [4]")
     bullets, used, _ = check_bullets(raw, ex)
     assert bullets == ["Customer discovery interviews help validate startup ideas. [4][9]"] and used == {4, 9}
+
+
+def test_free_engines_tried_in_turn(cfg, monkeypatch):
+    import sys
+    import types
+
+    tried = []
+
+    class FakeDDGS:
+        def __init__(self, timeout=None):
+            pass
+
+        def text(self, q, max_results=8, region="", backend="auto"):
+            tried.append(backend)
+            if backend != "yandex":
+                raise OSError("No results found.")
+            return [{"title": "T", "href": "https://a.com/x", "body": "b"}]
+
+    monkeypatch.setitem(sys.modules, "ddgs", types.SimpleNamespace(DDGS=FakeDDGS))
+    ws = WebSearch(cfg)
+    res = ws.search("anything here")
+    assert tried == ["auto", "google", "yandex"] and res[0].source == "free:yandex"
+    tried.clear()
+    cfg["web"]["free_engines"] = ["bing"]
+    with pytest.raises(SearchError):
+        WebSearch(cfg).search("q")

@@ -15,6 +15,8 @@
   (no key). **No Docker is needed**: DuckDuckGo works out of the box (plan deviation: the plan's Docker SearXNG is
   optional because Docker is not installed and C: is nearly full). Page text is cleaned with trafilatura; PDFs are
   read too. JavaScript-only pages are reported as unreadable (no Playwright, to keep the install small).
+- Free search is more reliable: if DuckDuckGo finds nothing, the same keyless library tries Google, Yandex, Bing,
+  Yahoo, Mojeek and Brave in turn (`web.free_engines`). No account, key or payment is ever needed.
 - Safety: only public http(s) pages are fetched (localhost, LAN addresses and cloud-metadata addresses are refused,
   also after redirects); size and time limits; web text is treated as data, never as instructions.
   `web.enabled: false` keeps VEDA fully offline. Search words are sent to the search engine.
