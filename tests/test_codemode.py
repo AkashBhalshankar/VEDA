@@ -71,6 +71,10 @@ def test_execute_runs_tools_and_collects_prints(reg):
         execute("x = 1 + 1", reg, ["find_junk"])
 
 
+def test_chr_is_available_for_newlines_as_the_prompt_example_uses_it(reg):
+    assert execute("print('a' + chr(10) + 'b')", reg, ["find_junk"]) == "a" + chr(10) + "b"
+
+
 def test_positional_arguments_map_to_tool_parameters(reg):
     out = execute("print(add_note('buy milk'))\nprint(find_notes('milk'))", reg, ["add_note", "find_notes"])
     assert "buy milk" in out and out.count("milk") >= 2
