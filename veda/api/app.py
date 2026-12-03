@@ -38,6 +38,11 @@ class ChatIn(BaseModel):
     session_id: str | None = Field(default=None, max_length=64)
 
 
+class StudyDayIn(BaseModel):
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    done: bool = True
+
+
 class StudyTaskIn(BaseModel):
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     index: int = Field(ge=0, le=5000)
@@ -203,6 +208,13 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
             raise HTTPException(404, "no such study task")
         return {"ok": True, "done": body.done}
 
+    @app.post("/study/day")
+    def study_day(body: StudyDayIn) -> dict:
+        if assistant.registry.study_plan.set_day_done(body.date, body.done) is None:
+            raise HTTPException(404, "no such study day")
+        hub.publish({"type": "navigate", "screen": "study"})
+        return {"ok": True}
+
     @app.post("/study/topic")
     def study_topic(body: TopicIn) -> dict:
         topic = assistant.registry.study_plan.topics.add(body.name, body.minutes)
@@ -229,10 +241,12 @@ def create_app(assistant: Assistant, allowed_hosts: tuple[str, ...] = LOCAL_HOST
         return {"ok": True, "text": text}
 
     @app.get("/panel/{name}")
-    def panel(name: str) -> dict:
+    def panel(name: str, date: str | None = None) -> dict:
         if name not in SCREENS:
             raise HTTPException(404, "no such screen")
-        return panels.get(name)
+        if date is not None and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            raise HTTPException(422, "date must be YYYY-MM-DD")
+        return panels.get(name, date)
 
     @app.get("/voice/state")
     def voice_state() -> dict:

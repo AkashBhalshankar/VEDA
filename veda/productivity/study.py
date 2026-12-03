@@ -213,11 +213,15 @@ class StudyPlan:
         return sum(1 for t in tasks if t.get("done")), len(tasks)
 
     # ---- state for the screen ----
-    def state(self) -> dict:
+    def state(self, view: str | None = None) -> dict:
+        """Everything the screen shows. `view` = a date of the plan: look at that day (past, today or future)."""
         data = self.load()
         if data is None:
             return {"loaded": False, "file": str(self.path) if self.path else ""}
         day, mode = self.focus_day(data)
+        picked = self._day(data, view) if view else None
+        if picked is not None and picked is not day:
+            day, mode = picked, "viewing"
         now = self.now()
         minute = now.hour * 60 + now.minute
         tasks = []
@@ -225,6 +229,8 @@ class StudyPlan:
             slot = parse_slot(t.get("time", ""))
             if t.get("done"):
                 st = "done"
+            elif mode == "viewing" and day["date"] < self.today().isoformat():
+                st = "missed"
             elif mode != "today" or slot is None:
                 st = "later"
             elif slot[0] <= minute < slot[1]:
@@ -264,6 +270,7 @@ class StudyPlan:
                              "done": done, "total": total, "today": d["date"] == self.today().isoformat()})
         upcoming = [{"date": d["date"], "weekday": d.get("weekday", "")[:3], "focus": d.get("focus", "")}
                     for d in data["days"] if not d.get("off") and day and d["date"] > day["date"]][:5]
+        timeline, behind = self.timeline(data), self.behind(data)
         day_done, day_total = self._counts([day]) if day else (0, 0)
         extras = [t for t in tasks if t.get("extra")]
         day_done += sum(1 for t in extras if t["done"])
@@ -278,9 +285,50 @@ class StudyPlan:
             "progress": {"done": done_all, "total": total_all,
                          "percent": round(100 * done_all / total_all) if total_all else 0},
             "tracks": [{"name": k, "done": v[0], "total": v[1]} for k, v in tracks.items()],
-            "week": week, "upcoming": upcoming, "plans": self.plans(),
+            "week": week, "upcoming": upcoming, "plans": self.plans(), "timeline": timeline, "behind": behind,
+            "viewing": mode == "viewing", "today_date": self.today().isoformat(),
             "topics": self.topics.list() if self.topics else [],
         }
+
+    # ---- history: what was done, what was missed ----
+    def timeline(self, data: dict) -> list[dict]:
+        """Every study day with its progress, so you can look back (and ahead) and open any of them."""
+        today = self.today().isoformat()
+        out = []
+        for d in data["days"]:
+            if d.get("off"):
+                continue
+            done, total = self._counts([d])
+            status = ("today" if d["date"] == today else "later" if d["date"] > today
+                      else "done" if total and done == total else "partial" if done else "missed")
+            out.append({"date": d["date"], "weekday": d.get("weekday", "")[:3], "number": d.get("day"),
+                        "focus": d.get("focus", ""), "done": done, "total": total, "status": status})
+        return out
+
+    def behind(self, data: dict) -> list[dict]:
+        """Tasks of past days that are still not done, oldest first, to catch up on."""
+        today = self.today().isoformat()
+        out = []
+        for d in data["days"]:
+            if d.get("off") or d["date"] >= today:
+                continue
+            for i, t in enumerate(d.get("tasks", [])):
+                if not t.get("done"):
+                    out.append({"date": d["date"], "weekday": d.get("weekday", "")[:3], "index": i,
+                                "time": t.get("time", ""), "track": t.get("track", ""), "task": t.get("task", "")})
+        return out
+
+    def set_day_done(self, d: str, done: bool = True) -> int | None:
+        """Mark every task of a day done (or not done). Returns how many tasks it covers, None if no such day."""
+        with self._lock:
+            data = self.load()
+            day = self._day(data, d) if data else None
+            if day is None:
+                return None
+            for t in day.get("tasks", []):
+                t["done"] = bool(done)
+            self._save(data)
+            return len(day.get("tasks", []))
 
     # ---- changes ----
     def set_done(self, d: str, index: int, done: bool = True) -> dict | None:
@@ -354,6 +402,20 @@ class StudyActions:
         nxt = after["next"]
         tail = f" Next: {nxt['track']}{'' if nxt.get('extra') else ' at ' + nxt['time'].split('-')[0]}." if nxt else " That's everything for today!"  # noqa: E501
         return f"Done, ticked off {task['track']}.{tail}", after
+
+    def missed(self) -> tuple[str, Any]:
+        """What you haven't done from earlier days."""
+        st = self.plan.state()
+        if not st["loaded"]:
+            return self._none()
+        behind = st["behind"]
+        if not behind:
+            return "You're all caught up. Nothing is left from earlier days.", st
+        days = list(dict.fromkeys(b["date"] for b in behind))
+        first = behind[0]
+        return (f"{len(behind)} tasks are left from {len(days)} earlier "
+                f"{'day' if len(days) == 1 else 'days'}. Oldest: {first['track']} from {first['weekday']} "
+                f"{first['date'][5:]}. The full list is on screen."), st
 
     def status(self) -> tuple[str, Any]:
         st = self.plan.state()

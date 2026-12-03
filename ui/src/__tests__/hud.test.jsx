@@ -43,7 +43,17 @@ const PANELS = {
     upcoming: [{ date: "2026-12-02", weekday: "Wed", focus: "Array basics | TCP vs UDP" }],
     plans: [{ name: "study_plan", title: "90-day study plan", active: true }, { name: "gate", title: "GATE preparation", active: false }],
     topics: [{ id: 1, name: "Chess", minutes: 30 }],
+    today_date: "2026-12-01", viewing: false,
+    timeline: [{ date: "2026-11-30", weekday: "Mon", number: 0, focus: "Warm-up", done: 1, total: 2, status: "partial" },
+      { date: "2026-12-01", weekday: "Tue", number: 1, focus: "Array basics", done: 1, total: 3, status: "today" }],
+    behind: [{ date: "2026-11-30", weekday: "Mon", index: 1, time: "10:00-11:00", track: "DSA", task: "Warm-up arrays" }],
     focus: { phase: "idle", remaining: 0, minutes_today: 0 } },
+  "study?date=2026-11-30": { loaded: true, plan: "90-day study plan", mode: "viewing", viewing: true, today_date: "2026-12-01", total_days: 90,
+    day: { date: "2026-11-30", weekday: "Monday", number: 0, week: 1, off: false, focus: "Warm-up", done: 1, total: 2 },
+    tasks: [{ index: 0, time: "09:00-10:00", track: "DSA", task: "Warm-up", done: true, state: "done", minutes: 60 },
+      { index: 1, time: "10:00-11:00", track: "DSA", task: "Warm-up arrays", done: false, state: "missed", minutes: 60 }],
+    next: null, progress: { done: 1, total: 385, percent: 0 }, tracks: [], week: [], upcoming: [], plans: [], topics: [],
+    timeline: [], behind: [], focus: { phase: "idle", remaining: 0, minutes_today: 0 } },
   system: { processes: [{ name: "llama-server.exe", pid: 1, memory: 4 * 1024 ** 3 }], history: [], junk: "Junk: 12 files, 70 MB",
     defender: "Defender: all good", updates: "" },
   day: { date: "2026-11-30T17:00", reminders: [{ id: 1, text: "call the bank", at: "2026-11-30T17:26", repeat: "daily" }],
@@ -262,6 +272,21 @@ describe("the other screens", () => {
     fireEvent.click(screen.getByTestId("study-start"));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/study/start"));
     expect(screen.getByTestId("study-week").textContent).toContain("off");
+  });
+
+  it("Study: look back at an earlier day, tick what you finished, mark a whole day done", async () => {
+    const { post } = await open("study", "screen-study");
+    expect(await screen.findByTestId("study-behind")).toBeTruthy();
+    expect(screen.getByTestId("day-2026-11-30").getAttribute("data-status")).toBe("partial");
+    fireEvent.click(screen.getByTestId("behind-2026-11-30-1"));  // catch-up tick without opening the day
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/task", { date: "2026-11-30", index: 1, done: true }));
+    fireEvent.click(screen.getByTestId("day-2026-11-30"));  // open the earlier day
+    expect((await screen.findByTestId("study-viewing")).textContent).toContain("2026-11-30");
+    expect(within(screen.getByTestId("study-tasks")).getByText("Missed")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("day-complete"));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/study/day", { date: "2026-11-30", done: true }));
+    fireEvent.click(screen.getByTestId("study-back"));
+    expect(await screen.findByTestId("study-start")).toBeTruthy();
   });
 
   it("Study: add and remove your own topics and switch plans", async () => {

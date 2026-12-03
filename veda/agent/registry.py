@@ -572,6 +572,7 @@ class Registry:
             ("study_plans", "List your study plans.", self.study.list_plans, {}, "read"),
             ("study_switch", "Switch to another study plan by name.", self.study.switch_plan, {"text": txt}, "read"),
             ("study_status", "Progress on the study plan.", self.study.status, {}, "read"),
+            ("study_missed", "What is left from earlier study days (catch up).", self.study.missed, {}, "read"),
             ("study_quiz", "Ask one quiz question on a topic (or today's study topic).", self.coach.quiz, {"text": txt},
              "read"),
             ("study_answer", "Grade the answer to the quiz question.", self.coach.answer, {"text": txt}, "read"),

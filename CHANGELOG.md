@@ -1,5 +1,10 @@
 # Changelog
 
+## Study history (2026-12-03)
+- Study screen: **Catch up** lists every undone task from earlier days (tick it, or open its day); **All days** grid
+  shows each day done / partly / missed, click to open any day (past or coming up) and tick tasks there;
+  **Mark whole day done** / **Reset day**. Voice: "what did I miss".
+
 ## Clearer hearing (2026-11-30)
 - Measured on your real recordings: short commands are now decoded with a wider search (beam 5, about 0.2 s slower)
   and the command-word hint is used on short clips only (on long speech it made Whisper repeat "what's the weather").

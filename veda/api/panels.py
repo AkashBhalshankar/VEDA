@@ -30,7 +30,7 @@ SCREEN_FOR = {
     "add_journal": "day", "read_journal": "day", "prep_add_goal": "day", "prep_add_topics": "day",
     "prep_log": "day", "prep_mark": "day", "prep_status": "day", "prep_next": "day", "routine_briefing": "home",
     "study_today": "study", "study_start": "study", "study_topic_add": "study", "study_topic_remove": "study",
-    "study_topics": "study", "study_plans": "study", "study_switch": "study", "study_done": "study", "study_status": "study",  # noqa: E501
+    "study_topics": "study", "study_plans": "study", "study_switch": "study", "study_done": "study", "study_status": "study", "study_missed": "study",  # noqa: E501
     "dev_projects": "dev", "dev_add_project": "dev", "dev_switch_project": "dev", "dev_remember": "dev",
     "dev_project_info": "dev", "dev_status": "dev", "dev_checkpoint": "dev", "dev_restore": "dev",
     "dev_commit": "dev", "dev_push": "dev", "dev_tests": "dev", "dev_explain": "dev", "dev_standup": "dev",
@@ -91,14 +91,16 @@ class Panels:
         self.cfg = assistant.cfg
         self.reg = assistant.registry
 
-    def get(self, name: str) -> dict:
+    def get(self, name: str, date: str | None = None) -> dict:
+        if name == "study":
+            return self.study(date)
         return {"home": self.home, "study": self.study, "system": self.system, "day": self.day, "dev": self.dev, "files": self.files,  # noqa: E501
                 "activity": self.activity, "control": self.control}[name]()
 
     # ---- study --------------------------------------------------------------------------------------------
 
-    def study(self) -> dict:
-        st = self.reg.study_plan.state()
+    def study(self, date: str | None = None) -> dict:
+        st = self.reg.study_plan.state(date)
         if st.get("loaded"):
             st["focus"] = _safe(lambda: self._focus(), {})
         return st

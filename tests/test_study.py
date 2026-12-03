@@ -182,3 +182,31 @@ def test_several_plans_list_and_switch_and_remember(lib, cfg):
 ])
 def test_topic_and_plan_phrases(text, intent):
     assert route(text).name == intent
+
+
+def test_look_back_at_past_days_and_catch_up(tmp_path):
+    p = plan_at(tmp_path, today="2026-12-02")  # day 1 is behind us
+    p.set_done("2026-12-01", 0, True)
+    st = p.state()
+    days = {t["date"]: t for t in st["timeline"]}
+    assert days["2026-12-01"]["status"] == "partial" and days["2026-12-01"]["done"] == 1
+    assert days["2026-12-02"]["status"] == "today" and "2026-12-06" not in days  # rest days are not listed
+    assert [b["task"] for b in st["behind"]] == ["DNS", "live session"] and st["behind"][0]["date"] == "2026-12-01"
+    old = p.state("2026-12-01")  # open the past day: its undone tasks show as missed and can still be ticked
+    assert old["viewing"] and old["day"]["date"] == "2026-12-01"
+    assert [t["state"] for t in old["tasks"]] == ["done", "missed", "missed"]
+    p.set_done("2026-12-01", 1, True)
+    assert len(p.state()["behind"]) == 1
+    assert p.set_day_done("2026-12-01", True) == 3 and p.state()["behind"] == []
+    assert p.state()["timeline"][0]["status"] == "done"
+    assert p.set_day_done("2030-01-01") is None
+
+
+def test_missed_by_voice(tmp_path):
+    p = plan_at(tmp_path, today="2026-12-02")
+    text, _ = StudyActions(p).missed()
+    assert text.startswith("3 tasks are left from 1 earlier day") and "DSA" in text
+    p.set_day_done("2026-12-01")
+    assert "all caught up" in StudyActions(p).missed()[0]
+    for q in ("what did I miss", "what have i missed in my study plan", "am i behind", "show missed topics"):
+        assert route(q).name == "study_missed", q

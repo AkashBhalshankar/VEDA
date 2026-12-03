@@ -220,6 +220,10 @@ _RULES: list[tuple[str, re.Pattern]] = [
     ("study_answer", re.compile(r"^\W*(my answer is|the answer is|answer is|answer\b(?=\s*[:,-])|i think (it'?s|it is|the answer is))", _I)),  # noqa: E501
     ("study_reveal", re.compile(r"\b(i give up|give up|tell me the answer|what'?s the answer|show (me )?the answer|reveal the answer)\b", _I)),  # noqa: E501
     ("study_score", re.compile(r"\bquiz (score|stats|results|progress)\b|\bhow (am i|did i) (doing|do) (in|on|with) (the )?quiz|\bwhat should i revise\b", _I)),  # noqa: E501
+    ("study_missed", re.compile(
+        r"\b(what|which)\b.*\b(did i|have i|i have|i'?ve)\b.*\b(miss|missed|skipped|behind|left over|pending)\b|"
+        r"\b(missed|pending|skipped|previous|earlier|old) (study )?(topics|tasks)\b|\bcatch up\b.*\b(study|plan)\b|"
+        r"\bam i behind\b", _I)),
     ("study_topic_add", re.compile(
         r"\badd\b.*\bstudy (topics?|subjects?)\b|\b(add|create)\b.*\bto my study (plan|topics|list)\b|"
         r"\bnew study (topic|subject)\b", _I)),
